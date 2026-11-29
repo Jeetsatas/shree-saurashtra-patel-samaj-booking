@@ -738,8 +738,10 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: "સંપર્ક નંબર જરૂરી છે (Contact phone is required)" }, { status: 400 });
     }
 
-    // Smart auto-detection: If updateAllRelated is requested, include all other bookings by this same customer/phone
-    if (updateAllRelated && targetIds.length > 0) {
+    // Smart auto-detection: If updateAllRelated is requested and caller only passed a single ID,
+    // look up all other bookings linked to this party by customerPhone / customerName.
+    // If caller already passed the full array of target IDs, skip these extra queries for instant speed.
+    if (updateAllRelated && targetIds.length === 1) {
       const baseBooking = await prisma.booking.findUnique({
         where: { id: targetIds[0] },
         select: { customerPhone: true, customerName: true },
@@ -777,106 +779,125 @@ export async function PUT(req: NextRequest) {
     const primaryId = id || targetIds[0];
     const primarySpecificData: any = {};
 
-    const primaryBooking = await prisma.booking.findUnique({
-      where: { id: primaryId },
-      include: { facility: true },
-    });
+    const hasPrimaryFieldUpdates = Boolean(
+      facilityId !== undefined ||
+      startDate !== undefined ||
+      endDate !== undefined ||
+      slot !== undefined ||
+      facilityAmount !== undefined ||
+      discountCode !== undefined ||
+      discountPercent !== undefined ||
+      discountAmount !== undefined ||
+      discountOverridden !== undefined ||
+      discountOverrideReason !== undefined ||
+      selectedServices !== undefined ||
+      servicesAmount !== undefined ||
+      depositAmount !== undefined ||
+      totalAmount !== undefined
+    );
 
-    if (primaryBooking) {
-      const newFacilityId = facilityId || primaryBooking.facilityId;
-      const newSlot = slot ? slot.trim() : primaryBooking.slot;
-      const newStartDate = startDate ? new Date(startDate) : primaryBooking.startDate;
-      const newEndDate = endDate
-        ? new Date(endDate)
-        : startDate
-        ? new Date(startDate)
-        : primaryBooking.endDate;
+    if (hasPrimaryFieldUpdates && primaryId) {
+      const primaryBooking = await prisma.booking.findUnique({
+        where: { id: primaryId },
+        include: { facility: true },
+      });
 
-      const facilityChanged = Boolean(facilityId && facilityId !== primaryBooking.facilityId);
-      const dateChanged = Boolean(
-        startDate &&
-          new Date(startDate).toISOString().slice(0, 10) !==
-            new Date(primaryBooking.startDate).toISOString().slice(0, 10)
-      );
-      const slotChanged = Boolean(slot && slot.trim() !== primaryBooking.slot);
+      if (primaryBooking) {
+        const newFacilityId = facilityId || primaryBooking.facilityId;
+        const newSlot = slot ? slot.trim() : primaryBooking.slot;
+        const newStartDate = startDate ? new Date(startDate) : primaryBooking.startDate;
+        const newEndDate = endDate
+          ? new Date(endDate)
+          : startDate
+          ? new Date(startDate)
+          : primaryBooking.endDate;
 
-      if (facilityChanged || dateChanged || slotChanged) {
-        const targetFac = await prisma.facility.findUnique({
-          where: { id: newFacilityId },
-        });
-        if (!targetFac) {
-          return NextResponse.json({ error: "પસંદ કરેલ સુવિધા ઉપલબ્ધ નથી (Selected facility not found)" }, { status: 400 });
-        }
-
-        const facGroup = targetFac.resourceGroup || targetFac.code;
-
-        // Check for conflicts with existing confirmed bookings (excluding this booking and cancelled ones)
-        const potentialConflicts = await prisma.booking.findMany({
-          where: {
-            id: { not: primaryBooking.id },
-            status: { notIn: ["CANCELLED"] },
-            OR: [
-              { facilityId: newFacilityId },
-              ...(facGroup ? [{ facility: { resourceGroup: facGroup } }] : []),
-              ...(facGroup ? [{ facility: { code: facGroup } }] : []),
-            ],
-          },
-          include: { facility: true },
-        });
-
-        const conflict = potentialConflicts.find((existing) =>
-          doBookingsConflict(
-            { startDate: existing.startDate, slot: existing.slot },
-            { startDate: newStartDate, slot: newSlot }
-          )
+        const facilityChanged = Boolean(facilityId && facilityId !== primaryBooking.facilityId);
+        const dateChanged = Boolean(
+          startDate &&
+            new Date(startDate).toISOString().slice(0, 10) !==
+              new Date(primaryBooking.startDate).toISOString().slice(0, 10)
         );
+        const slotChanged = Boolean(slot && slot.trim() !== primaryBooking.slot);
 
-        if (conflict) {
-          const cDate = new Date(conflict.startDate).toLocaleDateString("en-IN", {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
+        if (facilityChanged || dateChanged || slotChanged) {
+          const targetFac = await prisma.facility.findUnique({
+            where: { id: newFacilityId },
           });
-          return NextResponse.json(
-            {
-              error: `વિરોધાભાસ (Conflict): આ તારીખે (${cDate}) ${targetFac.name} સુવિધા સ્લોટ "${conflict.slot}" પર પહેલેથી બુક થયેલ છે (બુકિંગ #${conflict.bookingNumber} - ${conflict.customerName}). કૃપા કરીને અન્ય તારીખ, સમય અથવા સુવિધા પસંદ કરો.`,
+          if (!targetFac) {
+            return NextResponse.json({ error: "પસંદ કરેલ સુવિધા ઉપલબ્ધ નથી (Selected facility not found)" }, { status: 400 });
+          }
+
+          const facGroup = targetFac.resourceGroup || targetFac.code;
+
+          // Check for conflicts with existing confirmed bookings (excluding this booking and cancelled ones)
+          const potentialConflicts = await prisma.booking.findMany({
+            where: {
+              id: { not: primaryBooking.id },
+              status: { notIn: ["CANCELLED"] },
+              OR: [
+                { facilityId: newFacilityId },
+                ...(facGroup ? [{ facility: { resourceGroup: facGroup } }] : []),
+                ...(facGroup ? [{ facility: { code: facGroup } }] : []),
+              ],
             },
-            { status: 409 }
+            include: { facility: true },
+          });
+
+          const conflict = potentialConflicts.find((existing) =>
+            doBookingsConflict(
+              { startDate: existing.startDate, slot: existing.slot },
+              { startDate: newStartDate, slot: newSlot }
+            )
           );
+
+          if (conflict) {
+            const cDate = new Date(conflict.startDate).toLocaleDateString("en-IN", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            });
+            return NextResponse.json(
+              {
+                error: `વિરોધાભાસ (Conflict): આ તારીખે (${cDate}) ${targetFac.name} સુવિધા સ્લોટ "${conflict.slot}" પર પહેલેથી બુક થયેલ છે (બુકિંગ #${conflict.bookingNumber} - ${conflict.customerName}). કૃપા કરીને અન્ય તારીખ, સમય અથવા સુવિધા પસંદ કરો.`,
+              },
+              { status: 409 }
+            );
+          }
+
+          primarySpecificData.facilityId = newFacilityId;
+          primarySpecificData.startDate = newStartDate;
+          primarySpecificData.endDate = newEndDate;
+          primarySpecificData.slot = newSlot;
         }
 
-        primarySpecificData.facilityId = newFacilityId;
-        primarySpecificData.startDate = newStartDate;
-        primarySpecificData.endDate = newEndDate;
-        primarySpecificData.slot = newSlot;
-      }
-
-      if (facilityAmount !== undefined) {
-        const fAmt = Number(facilityAmount);
-        primarySpecificData.facilityAmount = fAmt;
-        if (totalAmount === undefined) {
-          const sAmt = Number(primaryBooking.servicesAmount || 0);
-          const dAmt = Number(primaryBooking.discountAmount || 0);
-          primarySpecificData.totalAmount = Math.max(0, fAmt + sAmt - dAmt);
+        if (facilityAmount !== undefined) {
+          const fAmt = Number(facilityAmount);
+          primarySpecificData.facilityAmount = fAmt;
+          if (totalAmount === undefined) {
+            const sAmt = Number(primaryBooking.servicesAmount || 0);
+            const dAmt = Number(primaryBooking.discountAmount || 0);
+            primarySpecificData.totalAmount = Math.max(0, fAmt + sAmt - dAmt);
+          }
         }
+        if (totalAmount !== undefined) {
+          primarySpecificData.totalAmount = Number(totalAmount);
+        }
+        if (slot && !primarySpecificData.slot) {
+          primarySpecificData.slot = slot.trim();
+        }
+        if (discountCode !== undefined) primarySpecificData.discountCode = discountCode;
+        if (discountPercent !== undefined) primarySpecificData.discountPercent = Number(discountPercent);
+        if (discountAmount !== undefined) primarySpecificData.discountAmount = Number(discountAmount);
+        if (discountOverridden !== undefined) primarySpecificData.discountOverridden = Boolean(discountOverridden);
+        if (discountOverrideReason !== undefined) primarySpecificData.discountOverrideReason = discountOverrideReason;
+        if (selectedServices !== undefined) {
+          primarySpecificData.selectedServices =
+            typeof selectedServices === "string" ? selectedServices : JSON.stringify(selectedServices);
+        }
+        if (servicesAmount !== undefined) primarySpecificData.servicesAmount = Number(servicesAmount);
+        if (depositAmount !== undefined) primarySpecificData.depositAmount = Number(depositAmount);
       }
-      if (totalAmount !== undefined) {
-        primarySpecificData.totalAmount = Number(totalAmount);
-      }
-      if (slot && !primarySpecificData.slot) {
-        primarySpecificData.slot = slot.trim();
-      }
-      if (discountCode !== undefined) primarySpecificData.discountCode = discountCode;
-      if (discountPercent !== undefined) primarySpecificData.discountPercent = Number(discountPercent);
-      if (discountAmount !== undefined) primarySpecificData.discountAmount = Number(discountAmount);
-      if (discountOverridden !== undefined) primarySpecificData.discountOverridden = Boolean(discountOverridden);
-      if (discountOverrideReason !== undefined) primarySpecificData.discountOverrideReason = discountOverrideReason;
-      if (selectedServices !== undefined) {
-        primarySpecificData.selectedServices =
-          typeof selectedServices === "string" ? selectedServices : JSON.stringify(selectedServices);
-      }
-      if (servicesAmount !== undefined) primarySpecificData.servicesAmount = Number(servicesAmount);
-      if (depositAmount !== undefined) primarySpecificData.depositAmount = Number(depositAmount);
     }
 
     // If groundHallOption is provided, update notes and selectedServices for Ground Floor Hall bookings
@@ -922,6 +943,8 @@ export async function PUT(req: NextRequest) {
       }
     }
 
+    let cachedResultBookings: any[] | null = null;
+
     // Handle Jama Entries (જમા ખાતાવહી) updates across target bookings
     if (Array.isArray(jamaEntries)) {
       const targetBookings = await prisma.booking.findMany({
@@ -963,38 +986,55 @@ export async function PUT(req: NextRequest) {
         updateData.paymentRefNo = lastEntry.refNo;
       }
 
-      for (const tb of targetBookings) {
-        const updatedNotes = updateBookingNotesWithTags(tb.notes, {
-          jamaEntries,
-          ...(depositRecord !== undefined ? { depositRecord } : {}),
-        });
-        await prisma.booking.update({
-          where: { id: tb.id },
-          data: {
-            notes: updatedNotes,
-            paymentStatus: finalStatus,
-            lastUpdatedByName: user.name,
-          },
-        });
-      }
+      // High-performance parallel updates across all bookings linked to this party
+      const parallelUpdated = await Promise.all(
+        targetBookings.map((tb) => {
+          const updatedNotes = updateBookingNotesWithTags(tb.notes, {
+            jamaEntries,
+            ...(depositRecord !== undefined ? { depositRecord } : {}),
+          });
+          return prisma.booking.update({
+            where: { id: tb.id },
+            data: {
+              notes: updatedNotes,
+              paymentStatus: finalStatus,
+              ...(updateData.paymentMethod ? { paymentMethod: updateData.paymentMethod } : {}),
+              ...(updateData.paymentRefNo ? { paymentRefNo: updateData.paymentRefNo } : {}),
+              lastUpdatedByName: user.name,
+            },
+            include: { facility: true },
+          });
+        })
+      );
 
+      cachedResultBookings = parallelUpdated;
       delete updateData.notes;
+      delete updateData.paymentStatus;
+      delete updateData.paymentMethod;
+      delete updateData.paymentRefNo;
     } else if (depositRecord !== undefined && targetIds.length > 0) {
       // Standalone deposit action update (Refund / Forfeit / Reverse to Refund)
       const targetBookings = await prisma.booking.findMany({
         where: { id: { in: targetIds } },
         select: { id: true, notes: true },
       });
-      for (const tb of targetBookings) {
-        const updatedNotes = updateBookingNotesWithTags(tb.notes, { depositRecord });
-        await prisma.booking.update({
-          where: { id: tb.id },
-          data: {
-            notes: updatedNotes,
-            lastUpdatedByName: user.name,
-          },
-        });
-      }
+
+      // High-performance parallel updates for deposit actions
+      const parallelUpdated = await Promise.all(
+        targetBookings.map((tb) => {
+          const updatedNotes = updateBookingNotesWithTags(tb.notes, { depositRecord });
+          return prisma.booking.update({
+            where: { id: tb.id },
+            data: {
+              notes: updatedNotes,
+              lastUpdatedByName: user.name,
+            },
+            include: { facility: true },
+          });
+        })
+      );
+
+      cachedResultBookings = parallelUpdated;
       delete updateData.notes;
     } else if (notes !== undefined && targetIds.length > 0) {
       // If updating plain notes, preserve any existing Jama entries & Deposit tags
@@ -1002,16 +1042,20 @@ export async function PUT(req: NextRequest) {
         where: { id: { in: targetIds } },
         select: { id: true, notes: true },
       });
-      for (const tb of targetBookings) {
-        const updatedNotes = updateBookingNotesWithTags(tb.notes, { plainNotes: notes });
-        await prisma.booking.update({
-          where: { id: tb.id },
-          data: {
-            notes: updatedNotes,
-            lastUpdatedByName: user.name,
-          },
-        });
-      }
+      const parallelUpdated = await Promise.all(
+        targetBookings.map((tb) => {
+          const updatedNotes = updateBookingNotesWithTags(tb.notes, { plainNotes: notes });
+          return prisma.booking.update({
+            where: { id: tb.id },
+            data: {
+              notes: updatedNotes,
+              lastUpdatedByName: user.name,
+            },
+            include: { facility: true },
+          });
+        })
+      );
+      cachedResultBookings = parallelUpdated;
       delete updateData.notes;
     }
 
@@ -1035,33 +1079,35 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    // Fetch the updated bookings to return
-    const updatedBookings = await withDbRetry(() =>
-      prisma.booking.findMany({
-        where: { id: { in: targetIds } },
-        include: {
-          facility: true,
-        },
-      })
-    );
+    // Use cachedResultBookings if already fetched during parallel updates, otherwise fetch once
+    const updatedBookings =
+      cachedResultBookings ||
+      (await withDbRetry(() =>
+        prisma.booking.findMany({
+          where: { id: { in: targetIds } },
+          include: {
+            facility: true,
+          },
+        })
+      ));
 
-    // Record activity log
-    try {
-      await prisma.activityLog.create({
+    // Record activity log non-blockingly so response returns instantly
+    prisma.activityLog
+      .create({
         data: {
           userId: user.id,
           userName: user.name,
           userEmail: user.email,
           userRole: user.role,
           action: "UPDATE_BOOKING",
-          details: `Updated ${targetIds.length} booking(s) for ${customerName || updatedBookings[0]?.customerName} (${updatedBookings.map((b) => b.bookingNumber).join(", ")})`,
+          details: `Updated ${targetIds.length} booking(s) for ${customerName || updatedBookings[0]?.customerName} (${updatedBookings.map((b: any) => b.bookingNumber).join(", ")})`,
           recordId: targetIds[0],
           recordType: "BOOKING",
         },
+      })
+      .catch((logErr) => {
+        console.error("Activity log error:", logErr);
       });
-    } catch (logErr) {
-      console.error("Activity log error:", logErr);
-    }
 
     return NextResponse.json({
       success: true,

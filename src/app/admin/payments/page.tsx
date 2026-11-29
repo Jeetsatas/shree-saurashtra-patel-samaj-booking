@@ -42,7 +42,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { fetchAdminJson, getAdminCachedData } from "@/lib/admin-client-cache";
+import { fetchAdminJson, getAdminCachedData, notifyBookingsUpdated } from "@/lib/admin-client-cache";
 import {
   isFullDaySlot,
   formatSlotLabel,
@@ -200,6 +200,16 @@ function AdminPaymentStatusContent() {
 
   // View Party Details Modal
   const [viewingParty, setViewingParty] = useState<PartyBookingGroup | null>(null);
+
+  // Floating Instant Notification Toast
+  const [toastMessage, setToastMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
+
+  const showToast = (text: string, type: "success" | "error" = "success") => {
+    setToastMessage({ text, type });
+    setTimeout(() => {
+      setToastMessage((cur) => (cur?.text === text ? null : cur));
+    }, 3500);
+  };
 
   const bookingsRefresh = useRef<Promise<void> | null>(null);
 
@@ -471,7 +481,7 @@ function AdminPaymentStatusContent() {
     setPartyJamaLedger((prev) => prev.filter((e) => e.id !== entryId));
   };
 
-  // Save Jama entries with automated calendar & status sync
+  // Save Jama entries with instant 0ms optimistic UI update & background sync
   const handleSavePartyJama = async () => {
     if (!selectedPartyForJama) return;
 
@@ -490,17 +500,16 @@ function AdminPaymentStatusContent() {
       finalLedger = [quickEntry, ...finalLedger];
     }
 
-    setSavingJama(true);
-    setJamaError("");
-    setJamaSuccess("");
-
     const totalJama = finalLedger.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const newNetRemaining = Math.max(0, selectedPartyForJama.net - totalJama);
     const isFullPaid = newNetRemaining <= 0;
     const derivedStatus = isFullPaid ? "PAID" : totalJama > 0 ? "PARTIAL" : "PENDING";
 
-    // Optimistic UI update across all party bookings in local state
+    // 1. Instant Optimistic UI update across all party bookings in local state
     const partyBookingIdSet = new Set(selectedPartyForJama.bookingIds);
+    const targetBookingIds = [...selectedPartyForJama.bookingIds];
+    const previousBookings = bookings;
+
     setBookings((prev) =>
       prev.map((b) => {
         if (partyBookingIdSet.has(b.id)) {
@@ -516,12 +525,17 @@ function AdminPaymentStatusContent() {
       })
     );
 
+    // 2. Close modal INSTANTLY (0 ms wait time) and show confirmation toast
+    setSelectedPartyForJama(null);
+    showToast("✓ જમા રકમ ખાતાવહીમાં સફળતાપૂર્વક સાચવી લેવામાં આવી છે!");
+
+    // 3. Ultra-fast background sync
     try {
       const res = await fetch("/api/bookings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ids: selectedPartyForJama.bookingIds,
+          ids: targetBookingIds,
           jamaEntries: finalLedger,
           paymentStatus: derivedStatus,
           isFullPaid,
@@ -534,16 +548,12 @@ function AdminPaymentStatusContent() {
         throw new Error(errData.error || "Failed to save jama entries");
       }
 
-      setJamaSuccess("જમા રકમ સાચવવામાં આવી છે અને કેલેન્ડર સ્થિતિ આપોઆપ અપડેટ થઈ ગઈ!");
-      setTimeout(() => {
-        setSelectedPartyForJama(null);
-        refreshBookings();
-      }, 900);
+      notifyBookingsUpdated();
     } catch (err: any) {
       console.error("Save Jama error:", err);
-      setJamaError(err.message || "Failed to save jama entries");
-    } finally {
-      setSavingJama(false);
+      // Revert optimistic update on failure
+      setBookings(previousBookings);
+      showToast(err.message || "જમા રકમ સાચવવામાં ભૂલ થઈ. કૃપા કરીને ફરી પ્રયાસ કરો.", "error");
     }
   };
 
@@ -580,12 +590,9 @@ function AdminPaymentStatusContent() {
     setDepositSuccess("");
   };
 
-  // Save Deposit Action (Refund / Forfeit to Income / Reverse Entry)
+  // Save Deposit Action (Refund / Forfeit to Income / Reverse Entry) with instant 0ms optimistic UI
   const handleSaveDepositAction = async () => {
     if (!selectedPartyForDeposit) return;
-    setSavingDeposit(true);
-    setDepositError("");
-    setDepositSuccess("");
 
     try {
       const amt = Number(depositAmountInput) || selectedPartyForDeposit.deposit;
@@ -662,8 +669,11 @@ function AdminPaymentStatusContent() {
         history: updatedHistory,
       };
 
-      // Optimistic local state update
       const partyIdSet = new Set(selectedPartyForDeposit.bookingIds);
+      const targetBookingIds = [...selectedPartyForDeposit.bookingIds];
+      const previousBookings = bookings;
+
+      // 1. Instant Optimistic local state update
       setBookings((prev) =>
         prev.map((b) => {
           if (partyIdSet.has(b.id)) {
@@ -676,40 +686,43 @@ function AdminPaymentStatusContent() {
         })
       );
 
-      const res = await fetch("/api/bookings", {
+      // 2. Close modal INSTANTLY (0 ms wait time) and show confirmation toast
+      setSelectedPartyForDeposit(null);
+      const toastSuccessMsg =
+        depositActionMode === "REFUND"
+          ? "✓ ડિપોઝિટ પાર્ટીને સફળતાપૂર્વક રિફંડ કરવામાં આવી છે!"
+          : depositActionMode === "FORFEIT_TO_INCOME"
+          ? "✓ ડિપોઝિટ સફળતાપૂર્વક ટ્રસ્ટ આવકમાં જમા કરવામાં આવી છે!"
+          : depositActionMode === "REVERSE_TO_REFUND"
+          ? "✓ આવકમાંથી રિવર્સ એન્ટ્રી કરીને પાર્ટીને રિફંડ આપેલ!"
+          : "✓ ડિપોઝિટ સ્થિતિ અનામત તરીકે રીસેટ થઈ ગઈ છે!";
+      showToast(toastSuccessMsg);
+
+      // 3. Ultra-fast background sync
+      fetch("/api/bookings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ids: selectedPartyForDeposit.bookingIds,
+          ids: targetBookingIds,
           depositRecord: updatedRecord,
           updateAllRelated: true,
         }),
-      });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || "Failed to update deposit record");
-      }
-
-      setDepositSuccess(
-        depositActionMode === "REFUND"
-          ? "ડિપોઝિટ પાર્ટીને સફળતાપૂર્વક રિફંડ કરવામાં આવી છે!"
-          : depositActionMode === "FORFEIT_TO_INCOME"
-          ? "ડિપોઝિટ સફળતાપૂર્વક ટ્રસ્ટ આવકમાં જમા કરવામાં આવી છે!"
-          : depositActionMode === "REVERSE_TO_REFUND"
-          ? "આવકમાંથી રિવર્સ એન્ટ્રી કરીને પાર્ટીને રિફંડ સફળતાપૂર્વક અપડેટ થયું!"
-          : "ડિપોઝિટ સ્થિતિ અનામત તરીકે રીસેટ થઈ ગઈ છે!"
-      );
-
-      setTimeout(() => {
-        setSelectedPartyForDeposit(null);
-        refreshBookings();
-      }, 900);
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || "Failed to update deposit record");
+          }
+          notifyBookingsUpdated();
+        })
+        .catch((err) => {
+          console.error("Save deposit error:", err);
+          setBookings(previousBookings);
+          showToast(err.message || "ડિપોઝિટ રેકોર્ડ સાચવવામાં ભૂલ થઈ.", "error");
+        });
     } catch (err: any) {
       console.error("Save deposit error:", err);
-      setDepositError(err.message || "Failed to update deposit record");
-    } finally {
-      setSavingDeposit(false);
+      showToast(err.message || "Failed to update deposit record", "error");
     }
   };
 
@@ -738,9 +751,6 @@ function AdminPaymentStatusContent() {
   // Save Manual Audit with instant optimistic update
   const handleSaveManualAudit = async () => {
     if (!auditTarget) return;
-    setSavingAudit(true);
-    setAuditErrorMsg("");
-    setAuditSuccessMsg("");
 
     let targetIds: string[] = [];
     if (applyToAllPartyBookings && auditTarget.party) {
@@ -752,14 +762,14 @@ function AdminPaymentStatusContent() {
     }
 
     if (targetIds.length === 0) {
-      setAuditErrorMsg("કોઈ બુકિંગ પસંદ થયેલ નથી.");
-      setSavingAudit(false);
+      showToast("કોઈ બુકિંગ પસંદ થયેલ નથી.", "error");
       return;
     }
 
     const idSet = new Set(targetIds);
+    const previousBookings = bookings;
 
-    // Optimistic local update
+    // 1. Instant Optimistic local update
     setBookings((prev) =>
       prev.map((item) =>
         idSet.has(item.id)
@@ -778,6 +788,11 @@ function AdminPaymentStatusContent() {
       )
     );
 
+    // 2. Close modal INSTANTLY and show toast
+    setAuditTarget(null);
+    showToast("✓ મેન્યુઅલ ઓડિટ સફળતાપૂર્વક સાચવવામાં આવ્યું!");
+
+    // 3. Ultra-fast background sync
     try {
       const res = await fetch("/api/bookings", {
         method: "PUT",
@@ -797,16 +812,11 @@ function AdminPaymentStatusContent() {
         throw new Error(err.error || "Failed to update payment audit");
       }
 
-      setAuditSuccessMsg("મેન્યુઅલ ઓડિટ સફળતાપૂર્વક સાચવવામાં આવ્યું!");
-      setTimeout(() => {
-        setAuditTarget(null);
-        refreshBookings();
-      }, 700);
+      notifyBookingsUpdated();
     } catch (err: any) {
       console.error("Save manual audit error:", err);
-      setAuditErrorMsg(err.message || "Failed to update payment audit");
-    } finally {
-      setSavingAudit(false);
+      setBookings(previousBookings);
+      showToast(err.message || "મેન્યુઅલ ઓડિટ સાચવવામાં ભૂલ થઈ.", "error");
     }
   };
 
@@ -3008,6 +3018,26 @@ function AdminPaymentStatusContent() {
                 બંધ કરો (Close)
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Instant Floating Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 animate-in fade-in slide-in-from-bottom-3 duration-200 pointer-events-none">
+          <div
+            className={`px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-2.5 text-xs sm:text-sm font-bold backdrop-blur-md ${
+              toastMessage.type === "success"
+                ? "bg-slate-900/95 text-white border-emerald-500 shadow-slate-950/40"
+                : "bg-rose-950/95 text-white border-rose-500 shadow-rose-950/40"
+            }`}
+          >
+            {toastMessage.type === "success" ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            )}
+            <span>{toastMessage.text}</span>
           </div>
         </div>
       )}
