@@ -339,21 +339,49 @@ function BookingsManagementContent() {
     }
   };
 
-  // React to searchParams change (handles navigation from calendar or direct URL with ?new=true)
+  // Refs to prevent duplicate executions from URL params and background refreshes
+  const handledNewParamRef = useRef<string | null>(null);
+  const handledEditIdRef = useRef<string | null>(null);
+
+  // React to searchParams change for ?new=true (handles navigation from navbar, calendar, or direct URL)
+  // Decoupled from bookings/auth to prevent background polling or focus events from resetting user form
   useEffect(() => {
-    if (searchParams && searchParams.get("new") === "true") {
+    if (!searchParams) return;
+    const isNew = searchParams.get("new") === "true";
+    if (isNew) {
       const dateParam = searchParams.get("date");
       const facParam = searchParams.get("facilityId");
-      openNewBookingModal(dateParam, facParam);
+      const key = `${dateParam || ""}_${facParam || ""}`;
+
+      if (handledNewParamRef.current !== key) {
+        handledNewParamRef.current = key;
+        openNewBookingModal(dateParam, facParam);
+
+        // Immediately remove ?new=true from the URL bar so background re-renders and polling
+        // will NEVER re-trigger openNewBookingModal and wipe out selected facilities
+        if (typeof window !== "undefined") {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("new");
+          url.searchParams.delete("date");
+          url.searchParams.delete("facilityId");
+          window.history.replaceState(null, "", url.pathname + (url.search ? url.search : ""));
+        }
+      }
+    } else {
+      handledNewParamRef.current = null;
     }
+  }, [searchParams]);
 
+  // React to searchParams change for ?edit=id (isolated from new booking creation)
+  useEffect(() => {
     // Wait until authentication has loaded so Super Admin role is properly resolved
-    if (authLoading || !currentUser) return;
+    if (authLoading || !currentUser || !searchParams) return;
 
-    if (searchParams && searchParams.get("edit") && bookings.length > 0) {
-      const editId = searchParams.get("edit");
+    const editId = searchParams.get("edit");
+    if (editId && bookings.length > 0 && handledEditIdRef.current !== editId) {
       const target = bookings.find((b) => b.id === editId || b.bookingNumber === editId);
       if (target) {
+        handledEditIdRef.current = editId;
         handleOpenEdit(target);
         if (typeof window !== "undefined") {
           const url = new URL(window.location.href);
@@ -361,6 +389,8 @@ function BookingsManagementContent() {
           window.history.replaceState(null, "", url.pathname + (url.search ? url.search : ""));
         }
       }
+    } else if (!editId) {
+      handledEditIdRef.current = null;
     }
   }, [searchParams, bookings, currentUser, authLoading]);
 
@@ -787,12 +817,14 @@ function BookingsManagementContent() {
     const now = new Date();
     setCalViewDate(now);
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    setActiveDate(todayStr);
     if (dateSelectionMode === "SINGLE") {
       setSelectedDates([todayStr]);
     }
   };
 
   const handleCalendarDayClick = (dateStr: string) => {
+    setActiveDate(dateStr);
     if (dateSelectionMode === "SINGLE") {
       setSelectedDates([dateStr]);
     } else {
