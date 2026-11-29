@@ -58,6 +58,7 @@ import {
   setDepositRecordInNotes,
   updateBookingNotesWithTags,
   getDepositStatusInfo,
+  generateDynamicWhatsAppMessage,
   calculateEventDeposit,
   getCleanPartyName,
   getPartyIndexLetter,
@@ -1466,11 +1467,35 @@ function AdminPaymentStatusContent() {
                           <button
                             type="button"
                             onClick={() => setViewingParty(activeParty)}
-                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer flex items-center gap-1"
+                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer flex items-center gap-1 shadow-2xs"
                           >
                             <Receipt className="w-3.5 h-3.5" />
                             <span>રસીદ</span>
                           </button>
+
+                          {(() => {
+                            const rawPhone = activeParty.customerPhone?.replace(/\D/g, "") || "";
+                            const cleanPhone = rawPhone.startsWith("91") && rawPhone.length === 12
+                              ? rawPhone
+                              : rawPhone.length === 10
+                              ? `91${rawPhone}`
+                              : rawPhone;
+                            const firstB = activeParty.bookings[0] || {};
+                            const waMsg = generateDynamicWhatsAppMessage(firstB, activeParty);
+                            if (!rawPhone) return null;
+                            return (
+                              <a
+                                href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMsg)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                                title="ડાયનેમિક વોટ્સએપ મેસેજ મોકલો (પેમેન્ટ અને ડિપોઝિટ વિગત સાથે)"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>વોટ્સએપ</span>
+                              </a>
+                            );
+                          })()}
                         </div>
                       </div>
 

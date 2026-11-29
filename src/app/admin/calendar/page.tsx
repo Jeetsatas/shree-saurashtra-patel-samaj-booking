@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -29,6 +29,9 @@ import {
   getSlotStartMinutes,
   getSlotPeriodInfo,
   sortBookingsFromMorningToNight,
+  groupBookingsByParty,
+  generateDynamicWhatsAppMessage,
+  PartyBookingGroup,
 } from "@/lib/slotUtils";
 
 export default function AdminCalendarPage() {
@@ -46,6 +49,19 @@ export default function AdminCalendarPage() {
   const isMounted = useRef(false);
   const bookingsRefresh = useRef<Promise<void> | null>(null);
   const facilitiesRefresh = useRef<Promise<void> | null>(null);
+
+  // Group bookings by party session to sync live payment and caution deposit details
+  const partyGroups = useMemo(() => groupBookingsByParty(bookings), [bookings]);
+
+  const bookingPartyMap = useMemo(() => {
+    const map = new Map<string, PartyBookingGroup>();
+    for (const party of partyGroups) {
+      for (const b of party.bookings) {
+        map.set(b.id, party);
+      }
+    }
+    return map;
+  }, [partyGroups]);
 
   useEffect(() => {
     const y = currentDate.getFullYear();
@@ -1143,8 +1159,14 @@ export default function AdminCalendarPage() {
 
                       <div className="space-y-2.5">
                         {item.bookings.map((b: any) => {
-                          const cleanPhone = b.customerPhone?.replace(/\D/g, "") || "";
-                          const waMessage = `શ્રી સૌરાષ્ટ્ર પટેલ સમાજ (નિકોલ-નરોડા)\nજય શ્રી ખોડિયાર 🙏\n\nઆપનું બુકિંગ કન્ફર્મ થયેલ છે:\n• બુકિંગ નંબર: ${b.bookingNumber}\n• અરજદાર: ${b.customerName}\n• સુવિધા: ${b.facility?.name || fac.name}\n• પ્રસંગ: ${b.eventType}\n• તારીખ: ${new Date(b.startDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}\n• સમય: ${formatSlotLabel(b.slot)}\n\nશ્રી સૌરાષ્ટ્ર પટેલ સમાજ ટ્રસ્ટ, નિકોલ-નરોડા, અમદાવાદ.`;
+                          const party = bookingPartyMap.get(b.id);
+                          const waMessage = generateDynamicWhatsAppMessage(b, party);
+                          const rawPhone = b.customerPhone?.replace(/\D/g, "") || "";
+                          const cleanPhone = rawPhone.startsWith("91") && rawPhone.length === 12
+                            ? rawPhone
+                            : rawPhone.length === 10
+                            ? `91${rawPhone}`
+                            : rawPhone;
                           const pInfo = getSlotPeriodInfo(b.slot);
 
                           return (
@@ -1194,12 +1216,13 @@ export default function AdminCalendarPage() {
                                     <span>ફોન કરો</span>
                                   </a>
                                 )}
-                                {cleanPhone && (
+                                {rawPhone && (
                                   <a
-                                    href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(waMessage)}`}
+                                    href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMessage)}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs shadow-xs transition flex items-center justify-center space-x-1"
+                                    title="ડાયનેમિક વોટ્સએપ મેસેજ મોકલો (પેમેન્ટ અને ડિપોઝિટ વિગત સાથે)"
                                   >
                                     <MessageSquare className="w-3.5 h-3.5" />
                                     <span>વોટ્સએપ</span>

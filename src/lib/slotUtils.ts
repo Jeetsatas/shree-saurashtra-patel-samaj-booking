@@ -966,5 +966,129 @@ export function getPartyIndexLetter(fullName: string): {
   };
 }
 
+/**
+ * Generates an official, dynamic WhatsApp confirmation & financial status message
+ * synced with પેમેન્ટ સ્થિતિ (Payment Status) and Caution Deposit states.
+ */
+export function generateDynamicWhatsAppMessage(
+  booking: any,
+  partyGroup?: PartyBookingGroup | null
+): string {
+  const bNumber = booking.bookingNumber || "-";
+  const applicantName = booking.customerName || "-";
+  const facilityName = booking.facility?.name || "સુવિધા";
+  const eventType = booking.eventType || "પ્રસંગ";
+
+  const eventDate = booking.startDate
+    ? new Date(booking.startDate).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : "-";
+
+  const slotStr = formatSlotLabel(booking.slot);
+
+  // Financial details synced with Payment Stithi
+  let netRent = 0;
+  let depositAmt = 0;
+  let totalBilled = 0;
+  let paidAmt = 0;
+  let remainingAmt = 0;
+  let depositStatus: DepositStatus = "HELD";
+  let facilityLabel = facilityName;
+
+  if (partyGroup) {
+    netRent = partyGroup.totalWithDiscount;
+    depositAmt = partyGroup.deposit;
+    totalBilled = partyGroup.net;
+    paidAmt = partyGroup.totalJama;
+    remainingAmt = partyGroup.netRemaining;
+    depositStatus = partyGroup.depositStatus || "HELD";
+
+    if (partyGroup.bookings.length > 1) {
+      const allFacNames = Array.from(
+        new Set(partyGroup.bookings.map((b) => b.facility?.name).filter(Boolean))
+      );
+      facilityLabel = `${allFacNames.join(" + ")} (${partyGroup.bookings.length} સુવિધાઓ)`;
+    }
+  } else {
+    const gross =
+      Number(booking.facilityAmount ?? booking.totalAmount ?? 0) +
+      Number(booking.servicesAmount ?? 0);
+    const disc = Number(booking.discountAmount ?? 0);
+    netRent = Math.max(0, gross - disc);
+    depositAmt = Number(booking.depositAmount ?? 0);
+    totalBilled = netRent + depositAmt;
+
+    const jamaEntries = parseJamaEntries(booking.notes);
+    paidAmt = jamaEntries.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    remainingAmt = Math.max(0, totalBilled - paidAmt);
+
+    const depRec = parseDepositRecord(booking.notes);
+    depositStatus = depRec?.status || "HELD";
+  }
+
+  // Dynamic Deposit Status Line
+  let depositStatusLine = "";
+  if (depositStatus === "REFUNDED") {
+    depositStatusLine = `• ડિપોઝિટ સ્થિતિ: ₹${depositAmt.toLocaleString("en-IN")} પાર્ટીને પરત (Refunded) કરેલ છે`;
+  } else if (depositStatus === "REVERSED_REFUND") {
+    depositStatusLine = `• ડિપોઝિટ સ્થિતિ: ₹${depositAmt.toLocaleString("en-IN")} આવકમાંથી રિવર્સ એન્ટ્રી કરી રિફંડ આપેલ છે`;
+  } else if (depositStatus === "FORFEITED_TO_INCOME") {
+    depositStatusLine = `• ડિપોઝિટ સ્થિતિ: મુદત વીતી જવાથી ટ્રસ્ટ આવકમાં જમા લીધેલ છે`;
+  } else {
+    depositStatusLine = `• ડિપોઝિટ સ્થિતિ: ₹${depositAmt.toLocaleString("en-IN")} અનામત જમા (કાર્યક્રમ પૂર્ણ થયા બાદ નિયમ મુજબ પરતપાત્ર)`;
+  }
+
+  // Dynamic Payment Status Line
+  let paymentStatusLine = "";
+  if (remainingAmt <= 0 && paidAmt > 0) {
+    paymentStatusLine = `• બાકી ચૂકવવાની રકમ: ₹0 (સંપૂર્ણ ચુકતે - PAID)`;
+  } else if (paidAmt > 0 && remainingAmt > 0) {
+    paymentStatusLine = `• બાકી ચૂકવવાની રકમ: ₹${remainingAmt.toLocaleString("en-IN")} (આંશિક જમા - PARTIAL)`;
+  } else {
+    paymentStatusLine = `• બાકી ચૂકવવાની રકમ: ₹${remainingAmt.toLocaleString("en-IN")} (ચુકવણી બાકી - PENDING)`;
+  }
+
+  // Dynamic Thank you note
+  let thankYouNote = "";
+  if (depositStatus === "REFUNDED" || depositStatus === "REVERSED_REFUND") {
+    thankYouNote = `✨ આપનો કાર્યક્રમ સફળતાપૂર્વક સંપન્ન થયેલ છે અને ડિપોઝિટ પણ પરત કરી દેવામાં આવી છે. શ્રી સૌરાષ્ટ્ર પટેલ સમાજ (નિકોલ-નરોડા) ની સુવિધાઓ પસંદ કરવા બદલ આપનો ખૂબ ખૂબ આભાર!`;
+  } else if (remainingAmt <= 0) {
+    thankYouNote = `✨ આપનું પેમેન્ટ સંપૂર્ણ ચુકતે થઈ ગયેલ છે. શ્રી સૌરાષ્ટ્ર પટેલ સમાજ (નિકોલ-નરોડા) માં બુકિંગ કરવા બદલ આપનો ખૂબ ખૂબ આભાર!`;
+  } else {
+    thankYouNote = `✨ શ્રી સૌરાષ્ટ્ર પટેલ સમાજ (નિકોલ-નરોડા) માં બુકિંગ કરવા બદલ આપનો આભાર! કૃપા કરીને બાકી રહેતી રકમ ₹${remainingAmt.toLocaleString("en-IN")} કાર્યક્રમ પહેલાં કાર્યાલયે જમા કરાવી જવા વિનંતી છે.`;
+  }
+
+  const lines = [
+    `શ્રી સૌરાષ્ટ્ર પટેલ સમાજ (નિકોલ-નરોડા)`,
+    `જય શ્રી ખોડિયાર 🙏`,
+    ``,
+    `આપનું બુકિંગ કન્ફર્મ થયેલ છે:`,
+    `• બુકિંગ નંબર: ${bNumber}`,
+    `• અરજદાર: ${applicantName}`,
+    `• સુવિધા: ${facilityLabel}`,
+    `• પ્રસંગ: ${eventType}`,
+    `• તારીખ: ${eventDate}`,
+    `• સમય: ${slotStr}`,
+    ``,
+    `💰 પેમેન્ટ અને હિસાબ વિગત:`,
+    `• ચોખ્ખું ભાડું (Net Rent): ₹${netRent.toLocaleString("en-IN")}`,
+    `• ડિપોઝિટ (Caution Deposit): ₹${depositAmt.toLocaleString("en-IN")}`,
+    `• કુલ નેટ રકમ (Total Billed): ₹${totalBilled.toLocaleString("en-IN")}`,
+    `• અત્યાર સુધી જમા રકમ (Paid): ₹${paidAmt.toLocaleString("en-IN")}`,
+    paymentStatusLine,
+    depositStatusLine,
+    ``,
+    thankYouNote,
+    ``,
+    `શ્રી સૌરાષ્ટ્ર પટેલ સમાજ ટ્રસ્ટ, નિકોલ-નરોડા, અમદાવાદ.`,
+    `સંપર્ક: +91 98250 12345 / 079-22985600`,
+  ];
+
+  return lines.join("\n");
+}
+
 
 
