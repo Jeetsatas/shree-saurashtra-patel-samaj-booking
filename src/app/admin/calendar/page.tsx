@@ -32,6 +32,7 @@ import {
   groupBookingsByParty,
   generateDynamicWhatsAppMessage,
   PartyBookingGroup,
+  parseDateComponents,
 } from "@/lib/slotUtils";
 
 export default function AdminCalendarPage() {
@@ -46,7 +47,6 @@ export default function AdminCalendarPage() {
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
   const [viewMode, setViewMode] = useState<"MONTH" | "WEEK" | "DAY">("MONTH");
   const [loading, setLoading] = useState(true);
-  const isMounted = useRef(false);
   const bookingsRefresh = useRef<Promise<void> | null>(null);
   const facilitiesRefresh = useRef<Promise<void> | null>(null);
 
@@ -64,9 +64,7 @@ export default function AdminCalendarPage() {
   }, [partyGroups]);
 
   useEffect(() => {
-    const y = currentDate.getFullYear();
-    const m = currentDate.getMonth() + 1;
-    const url = `/api/bookings?month=${m}&year=${y}`;
+    const url = "/api/bookings";
     const cachedUser = getAdminCachedData<any>("/api/auth/me");
     const cachedFacilities = getAdminCachedData<any>("/api/facilities");
     const cachedBookings = getAdminCachedData<any>(url);
@@ -82,7 +80,7 @@ export default function AdminCalendarPage() {
         // Smart Focus Revalidation: throttle to at most once every 5 seconds on tab focus
         if (now - lastRefreshTime > 5000) {
           lastRefreshTime = now;
-          refreshBookings(currentDate.getFullYear(), currentDate.getMonth() + 1, true);
+          refreshBookings(true);
         }
       }
     };
@@ -94,12 +92,12 @@ export default function AdminCalendarPage() {
     const handleStorageUpdate = (e: StorageEvent) => {
       if (e.key === "ps_bookings_version") {
         clearAdminClientCache();
-        refreshBookings(currentDate.getFullYear(), currentDate.getMonth() + 1, true);
+        refreshBookings(true);
       }
     };
     const handleLocalUpdate = () => {
       clearAdminClientCache();
-      refreshBookings(currentDate.getFullYear(), currentDate.getMonth() + 1, true);
+      refreshBookings(true);
     };
     window.addEventListener("storage", handleStorageUpdate);
     window.addEventListener("ps_booking_changed", handleLocalUpdate);
@@ -119,28 +117,8 @@ export default function AdminCalendarPage() {
     };
   }, []);
 
-  // When calendar month changes, load scoped bookings for that month (skipping redundant double mount fetch)
-  useEffect(() => {
-    if (!isMounted.current) {
-      isMounted.current = true;
-      return;
-    }
-    const y = currentDate.getFullYear();
-    const m = currentDate.getMonth() + 1;
-    const url = `/api/bookings?month=${m}&year=${y}`;
-    const cached = getAdminCachedData<any>(url);
-    if (cached?.bookings) {
-      setBookings(cached.bookings);
-    }
-    refreshBookings(y, m);
-  }, [currentDate.getFullYear(), currentDate.getMonth()]);
-
-  const refreshBookings = async (
-    targetYear = currentDate.getFullYear(),
-    targetMonth = currentDate.getMonth() + 1,
-    force = false
-  ) => {
-    const url = `/api/bookings?month=${targetMonth}&year=${targetYear}`;
+  const refreshBookings = async (force = false) => {
+    const url = "/api/bookings";
     if (bookingsRefresh.current) return bookingsRefresh.current;
     bookingsRefresh.current = (async () => {
       try {
@@ -172,9 +150,7 @@ export default function AdminCalendarPage() {
 
   const fetchData = async () => {
     try {
-      const y = currentDate.getFullYear();
-      const m = currentDate.getMonth() + 1;
-      const url = `/api/bookings?month=${m}&year=${y}`;
+      const url = "/api/bookings";
       if (!getAdminCachedData("/api/facilities") && !getAdminCachedData(url)) {
         setLoading(true);
       }
@@ -212,7 +188,9 @@ export default function AdminCalendarPage() {
 
   const prevMonth = () => {
     if (viewMode === "MONTH") {
-      setCurrentDate(new Date(year, month - 1, 1));
+      const newD = new Date(year, month - 1, 1);
+      setCurrentDate(newD);
+      setSelectedDate(newD);
     } else if (viewMode === "WEEK") {
       const d = new Date(currentDate);
       d.setDate(d.getDate() - 7);
@@ -228,7 +206,9 @@ export default function AdminCalendarPage() {
 
   const nextMonth = () => {
     if (viewMode === "MONTH") {
-      setCurrentDate(new Date(year, month + 1, 1));
+      const newD = new Date(year, month + 1, 1);
+      setCurrentDate(newD);
+      setSelectedDate(newD);
     } else if (viewMode === "WEEK") {
       const d = new Date(currentDate);
       d.setDate(d.getDate() + 7);
@@ -268,10 +248,10 @@ export default function AdminCalendarPage() {
         if (!matchesFac && !matchesGroup) return false;
       }
 
-      const start = new Date(b.startDate);
-      const startStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
-      const end = new Date(b.endDate || b.startDate);
-      const endStr = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
+      const { y: sy, m: sm, d: sd } = parseDateComponents(b.startDate);
+      const startStr = `${sy}-${String(sm + 1).padStart(2, "0")}-${String(sd).padStart(2, "0")}`;
+      const { y: ey, m: em, d: ed } = parseDateComponents(b.endDate || b.startDate);
+      const endStr = `${ey}-${String(em + 1).padStart(2, "0")}-${String(ed).padStart(2, "0")}`;
 
       const isFull = isFullDaySlot(b.slot);
       const matches =
@@ -302,10 +282,10 @@ export default function AdminCalendarPage() {
         const matchesGroup = targetGroup && (b.resourceGroup === targetGroup || b.facility?.resourceGroup === targetGroup);
         if (!matchesFac && !matchesGroup) return false;
 
-        const start = new Date(b.startDate);
-        const startStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
-        const end = new Date(b.endDate || b.startDate);
-        const endStr = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
+        const { y: sy, m: sm, d: sd } = parseDateComponents(b.startDate);
+        const startStr = `${sy}-${String(sm + 1).padStart(2, "0")}-${String(sd).padStart(2, "0")}`;
+        const { y: ey, m: em, d: ed } = parseDateComponents(b.endDate || b.startDate);
+        const endStr = `${ey}-${String(em + 1).padStart(2, "0")}-${String(ed).padStart(2, "0")}`;
 
         const isFull = isFullDaySlot(b.slot);
         const matches =
