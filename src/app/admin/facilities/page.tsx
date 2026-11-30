@@ -17,6 +17,7 @@ import {
   Calendar,
   Filter,
 } from "lucide-react";
+import { getFacilityCapacityText } from "@/lib/slotUtils";
 
 export default function FacilitiesManagementPage() {
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -301,7 +302,7 @@ export default function FacilitiesManagementPage() {
                       Capacity:
                     </span>
                     <span className="font-bold text-slate-800">
-                      {fac.capacity} {fac.bookingUnit === "PER_BED" ? "Beds" : "Persons / Guests"}
+                      {getFacilityCapacityText(fac)}
                     </span>
                   </div>
 

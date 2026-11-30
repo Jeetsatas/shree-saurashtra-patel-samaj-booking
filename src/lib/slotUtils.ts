@@ -1319,5 +1319,97 @@ export function generateDynamicWhatsAppMessage(
   return lines.join("\n");
 }
 
+/**
+ * Returns the official capacity text (including person ranges or bed counts) for each facility.
+ * 1. Outside Party Plot: 1500 - 2500 Persons
+ * 2. Multipurpose Hall: 200 - 300 Persons
+ * 3. Ground Floor Hall: 1000 - 1200 Persons
+ * 4. Dormitories & Rooms: Beds
+ */
+export function getFacilityCapacityText(
+  facility: { code?: string; name?: string; capacity?: number; bookingUnit?: string } | null | undefined
+): string {
+  if (!facility) return "";
+  const code = (facility.code || "").toUpperCase();
+  const name = (facility.name || "").toLowerCase();
+
+  if (code === "PLOT-OUTSIDE" || name.includes("party plot") || name.includes("પ્લોટ")) {
+    return "1500 - 2500 Persons";
+  }
+  if (code === "HALL-MULTIPURPOSE" || name.includes("multipurpose") || name.includes("મલ્ટીપર્પઝ")) {
+    return "200 - 300 Persons";
+  }
+  if (code === "HALL-GROUND-FLOOR" || name.includes("ground floor") || name.includes("ગ્રાઉન્ડ ફ્લોર")) {
+    return "1000 - 1200 Persons";
+  }
+  if (code === "DORM-28-BEDS" || name.includes("28") || name.includes("૨૮")) {
+    return "28 Beds";
+  }
+  if (code === "DORM-42-BEDS" || name.includes("42") || name.includes("૪૨")) {
+    return "42 Beds";
+  }
+  if (
+    code === "ROOM-8BED-UNIT1" ||
+    code === "ROOM-8BED-UNIT2" ||
+    name.includes("room — 1") ||
+    name.includes("room — 3") ||
+    name.includes("રૂમ-૧") ||
+    name.includes("રૂમ- ૩")
+  ) {
+    return "8 Beds";
+  }
+  if (code === "ROOM-6BED" || name.includes("room — 2") || name.includes("રૂમ-૨")) {
+    return "6 Beds";
+  }
+  if (facility.bookingUnit === "PER_BED") {
+    return `${facility.capacity || 0} Beds`;
+  }
+  return `${facility.capacity || 0} Persons`;
+}
+
+/**
+ * Gujarati version of official facility capacity display.
+ */
+export function getFacilityCapacityTextGu(
+  facility: { code?: string; name?: string; capacity?: number; bookingUnit?: string } | null | undefined
+): string {
+  if (!facility) return "";
+  const code = (facility.code || "").toUpperCase();
+  const name = (facility.name || "").toLowerCase();
+
+  if (code === "PLOT-OUTSIDE" || name.includes("party plot") || name.includes("પ્લોટ")) {
+    return "૧૫૦૦ - ૨૫૦૦ માણસો";
+  }
+  if (code === "HALL-MULTIPURPOSE" || name.includes("multipurpose") || name.includes("મલ્ટીપર્પઝ")) {
+    return "૨૦૦ - ૩૦૦ માણસો";
+  }
+  if (code === "HALL-GROUND-FLOOR" || name.includes("ground floor") || name.includes("ગ્રાઉન્ડ ફ્લોર")) {
+    return "૧૦૦૦ - ૧૨૦૦ માણસો";
+  }
+  if (code === "DORM-28-BEDS" || name.includes("28") || name.includes("૨૮")) {
+    return "૨૮ બેડ";
+  }
+  if (code === "DORM-42-BEDS" || name.includes("42") || name.includes("૪૨")) {
+    return "૪૨ બેડ";
+  }
+  if (
+    code === "ROOM-8BED-UNIT1" ||
+    code === "ROOM-8BED-UNIT2" ||
+    name.includes("room — 1") ||
+    name.includes("room — 3") ||
+    name.includes("રૂમ-૧") ||
+    name.includes("રૂમ- ૩")
+  ) {
+    return "૮ બેડ";
+  }
+  if (code === "ROOM-6BED" || name.includes("room — 2") || name.includes("રૂમ-૨")) {
+    return "૬ બેડ";
+  }
+  if (facility.bookingUnit === "PER_BED") {
+    return `${facility.capacity || 0} બેડ`;
+  }
+  return `${facility.capacity || 0} માણસો`;
+}
+
 
 

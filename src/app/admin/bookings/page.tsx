@@ -29,6 +29,7 @@ import {
   GROUND_FLOOR_HALL_SUB_OPTIONS,
   DORMITORY_SUB_OPTIONS,
   AC_ROOMS_RATES,
+  getFacilityCapacityText,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -4838,7 +4839,7 @@ function BookingsManagementContent() {
                                                     </span>
                                                   </div>
                                                   <div className="text-[11px] text-slate-500 mt-0.5">
-                                                    ક્ષમતા: {fac.capacity} Persons • ડિપોઝિટ: ₹{(fac.cautionDeposit || 0).toLocaleString("en-IN")}
+                                                    ક્ષમતા: {getFacilityCapacityText(fac)} • ડિપોઝિટ: ₹{(fac.cautionDeposit || 0).toLocaleString("en-IN")}
                                                   </div>
                                                 </div>
                                               </div>
@@ -4949,7 +4950,7 @@ function BookingsManagementContent() {
                                                       )}
                                                     </div>
                                                     <div className="text-[10px] text-slate-500">
-                                                      {fac.capacity} Persons {isGroundHall ? "• ૭ સત્તાવાર વિકલ્પો" : "• સ્લોટ / બેસણું"}
+                                                      {getFacilityCapacityText(fac)} {isGroundHall ? "• ૭ સત્તાવાર વિકલ્પો" : "• સ્લોટ / બેસણું"}
                                                     </div>
                                                   </div>
                                                 </div>

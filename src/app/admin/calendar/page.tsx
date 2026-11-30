@@ -33,6 +33,8 @@ import {
   generateDynamicWhatsAppMessage,
   PartyBookingGroup,
   parseDateComponents,
+  getFacilityCapacityText,
+  getFacilityCapacityTextGu,
 } from "@/lib/slotUtils";
 
 export default function AdminCalendarPage() {
@@ -683,7 +685,7 @@ export default function AdminCalendarPage() {
                       {f.name.replace("Dormitory — ", "")}
                     </div>
                     <div className={`text-[9px] sm:text-[10px] mt-0.5 truncate ${isSelected ? "text-amber-200" : "text-slate-500"}`}>
-                      {isPlot ? "1500 Persons" : `${f.capacity} ${isDorm || isRoom ? "Beds" : "Persons"}`}
+                      {getFacilityCapacityText(f)}
                     </div>
                   </div>
                 </button>
@@ -1055,7 +1057,7 @@ export default function AdminCalendarPage() {
                             </span>
                             <span>•</span>
                             <span className="font-bold text-slate-800">
-                              ક્ષમતા: {fac.capacity} {fac.bookingUnit === "PER_BED" ? "બેડ" : "માણસો"}
+                              ક્ષમતા: {getFacilityCapacityTextGu(fac)}
                             </span>
                           </div>
 
@@ -1349,7 +1351,7 @@ export default function AdminCalendarPage() {
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Capacity: {fac.capacity} {fac.bookingUnit === "PER_BED" ? "Beds" : "Persons"}
+                      Capacity: {getFacilityCapacityText(fac)}
                     </p>
                   </div>
 

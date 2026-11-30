@@ -21,6 +21,7 @@ import {
   History,
   Edit3,
 } from "lucide-react";
+import { getFacilityCapacityText } from "@/lib/slotUtils";
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -351,7 +352,7 @@ export default function AdminDashboardPage() {
 
                   <div className="flex items-center justify-between text-xs text-slate-500">
                     <span>
-                      Capacity: <strong>{fac.capacity}</strong>
+                      Capacity: <strong>{getFacilityCapacityText(fac)}</strong>
                     </span>
                     <span className="text-emerald-700 font-bold">
                       {confirmedCount} Confirmed ({facBookings.length} Total)
