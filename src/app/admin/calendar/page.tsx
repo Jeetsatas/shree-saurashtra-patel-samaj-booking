@@ -616,13 +616,13 @@ export default function AdminCalendarPage() {
 
         {/* Direct Facility Cards Grid */}
         <div className="space-y-2">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5 sm:gap-2">
+          <div className="flex sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 overflow-x-auto no-scrollbar gap-1.5 sm:gap-2 pb-1 scroll-smooth">
             <button
               onClick={() => {
                 setSelectedFacilityId("ALL");
                 setFilterType("ALL");
               }}
-              className={`p-2 sm:p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
+              className={`p-2 sm:p-2.5 rounded-xl border text-left transition flex flex-col justify-between shrink-0 w-[130px] sm:w-auto ${
                 selectedFacilityId === "ALL" && filterType === "ALL"
                   ? "bg-gradient-to-br from-red-800 to-amber-900 text-white border-red-900 shadow-md ring-2 ring-amber-400/50"
                   : "bg-white text-slate-800 hover:bg-slate-100 border-slate-200"
@@ -655,7 +655,7 @@ export default function AdminCalendarPage() {
                     setSelectedFacilityId(f.id);
                     setFilterType(f.type);
                   }}
-                  className={`p-2 sm:p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
+                  className={`p-2 sm:p-2.5 rounded-xl border text-left transition flex flex-col justify-between shrink-0 w-[130px] sm:w-auto ${
                     isSelected
                       ? "bg-red-800 text-white border-red-900 shadow-md ring-2 ring-red-600"
                       : "bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50 border-slate-200"
@@ -699,7 +699,7 @@ export default function AdminCalendarPage() {
       {viewMode === "MONTH" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Calendar Grid (2 Cols on Desktop, Full Width on Mobile) */}
-          <div className="lg:col-span-2 bg-white rounded-3xl border-2 border-slate-200 shadow-sm p-3.5 sm:p-6">
+          <div className="lg:col-span-2 bg-white rounded-3xl border-2 border-slate-200 shadow-sm p-2.5 sm:p-6">
             <div className="grid grid-cols-7 gap-1 text-center text-[10px] sm:text-xs font-black text-slate-500 pb-2 border-b border-slate-100 mb-2">
               <span className="text-red-700 font-black"><span className="sm:hidden">રવિ</span><span className="hidden sm:inline">રવિ (Sun)</span></span>
               <span><span className="sm:hidden">સોમ</span><span className="hidden sm:inline">સોમ (Mon)</span></span>
@@ -710,8 +710,30 @@ export default function AdminCalendarPage() {
               <span><span className="sm:hidden">શનિ</span><span className="hidden sm:inline">શનિ (Sat)</span></span>
             </div>
 
-            {/* REAL-TIME SEAT AVAILABILITY HEATMAP & COLOR SCHEME LEGEND */}
-            <div className="mb-3 p-3 bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/90 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs font-bold text-slate-700 shadow-2xs">
+            {/* MOBILE COMPACT LEGEND (Clean, uncluttered 2-line summary) */}
+            <div className="sm:hidden mb-2.5 p-2 bg-slate-50/95 rounded-xl border border-slate-200 text-xs shadow-2xs space-y-1.5">
+              <div className="flex items-center justify-between text-slate-700">
+                <div className="flex items-center gap-1.5 text-[11px] font-black">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span>ઉપલબ્ધતા:</span>
+                </div>
+                <div className="flex items-center gap-1 text-[10px] font-bold">
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300">🟢 ખાલી</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">🟡 આંશિક</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-900 border border-rose-300">🔴 પૂર્ણ બુક</span>
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 text-[9px] text-slate-500 font-bold">
+                <span>સુવિધા:</span>
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> પ્લોટ</span>
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span> હોલ</span>
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-purple-600"></span> ડોર્મિટરી</span>
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span> રૂમ</span>
+              </div>
+            </div>
+
+            {/* DESKTOP FULL LEGEND */}
+            <div className="hidden sm:flex mb-3 p-3 bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/90 flex-col md:flex-row md:items-center justify-between gap-3 text-xs font-bold text-slate-700 shadow-2xs">
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <div className="flex items-center gap-1.5 mr-1">
                   <span className="relative flex h-2.5 w-2.5">
@@ -760,9 +782,9 @@ export default function AdminCalendarPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+            <div className="grid grid-cols-7 gap-1 sm:gap-2.5">
               {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-                <div key={`blank-${i}`} className="min-h-[58px] sm:min-h-[78px] md:min-h-[92px] bg-slate-50/50 rounded-xl sm:rounded-2xl border border-dashed border-slate-200/70"></div>
+                <div key={`blank-${i}`} className="min-h-[44px] sm:min-h-[78px] md:min-h-[92px] bg-slate-50/50 rounded-lg sm:rounded-2xl border border-dashed border-slate-200/70"></div>
               ))}
 
               {Array.from({ length: daysInMonth }).map((_, i) => {
@@ -807,9 +829,9 @@ export default function AdminCalendarPage() {
                         }
                       }
                     }}
-                    className={`min-w-0 min-h-[64px] sm:min-h-[82px] md:min-h-[96px] p-1.5 sm:p-2 rounded-xl sm:rounded-2xl transition-all duration-200 cursor-pointer flex flex-col items-center justify-between shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-95 text-center ${heat.cardTheme} ${
+                    className={`min-w-0 min-h-[46px] sm:min-h-[82px] md:min-h-[96px] p-1 sm:p-2 rounded-xl sm:rounded-2xl transition-all duration-200 cursor-pointer flex flex-col items-center justify-between shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-95 text-center ${heat.cardTheme} ${
                       isSelected
-                        ? "ring-4 ring-amber-400 border-amber-500 shadow-md scale-[1.03] z-10"
+                        ? "ring-3 sm:ring-4 ring-amber-400 border-amber-500 shadow-md scale-[1.03] z-10"
                         : ""
                     }`}
                   >
@@ -818,21 +840,46 @@ export default function AdminCalendarPage() {
                       <span className="text-xs sm:text-base font-black leading-none text-slate-900 font-mono tabular-nums">
                         {dayNum}
                       </span>
+                      {/* On mobile: only show badge if day is booked or partial; keep free days clean and airy! */}
                       <span
-                        className={`text-[8px] sm:text-[9px] px-1 py-0.2 rounded border tabular-nums shadow-2xs ${heat.heatPill}`}
+                        className={`text-[7px] sm:text-[9px] px-0.5 sm:px-1 py-0.2 rounded border tabular-nums shadow-2xs ${
+                          remainingPct === 100 ? "hidden sm:inline-block" : "inline-block"
+                        } ${heat.heatPill}`}
                         title={`${heat.labelGu}`}
                       >
                         {heat.heatPctText}
                       </span>
                     </div>
 
-                    {/* Middle: Badge */}
-                    <div className="w-full my-auto">
+                    {/* Middle: Badge (ONLY for sm+ screens, hidden on mobile so "🟢 .." does not clutter) */}
+                    <div className="w-full my-auto hidden sm:block">
                       {heat.badge}
                     </div>
 
-                    {/* Bottom: Booked Facility Dots + Micro Availability Gauge Bar */}
-                    <div className="w-full flex flex-col items-center gap-1 shrink-0 pt-0.5">
+                    {/* Mobile Middle: Compact clean dots indicator if booked or 100% free */}
+                    <div className="sm:hidden w-full flex items-center justify-center my-auto min-h-[10px]">
+                      {remainingPct === 100 ? (
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/80 shadow-2xs" />
+                      ) : (
+                        <div className="flex items-center justify-center gap-0.5 flex-wrap">
+                          {bookedFacTypes.includes("PLOT") && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          )}
+                          {bookedFacTypes.includes("HALL") && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+                          )}
+                          {bookedFacTypes.includes("DORMITORY") && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-purple-600" />
+                          )}
+                          {bookedFacTypes.includes("ROOM") && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Bottom: Booked Facility Dots + Micro Availability Gauge Bar (Desktop Only) */}
+                    <div className="w-full hidden sm:flex flex-col items-center gap-1 shrink-0 pt-0.5">
                       {bookedFacTypes.length > 0 && (
                         <div className="flex items-center gap-1">
                           {bookedFacTypes.includes("PLOT") && (
@@ -874,7 +921,7 @@ export default function AdminCalendarPage() {
           >
             {/* Header with Gujarati + English Date */}
             <div className="border-b-2 border-slate-100 pb-3.5 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span className="text-xs font-black text-slate-500 uppercase tracking-wider">
                   તારીખ વિગત (DAY DETAILS)
                 </span>
