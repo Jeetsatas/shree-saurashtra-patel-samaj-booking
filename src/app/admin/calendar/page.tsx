@@ -238,6 +238,21 @@ export default function AdminCalendarPage() {
     "July", "August", "September", "October", "November", "December",
   ];
 
+  const monthNamesGu = [
+    "જાન્યુઆરી (January)",
+    "ફેબ્રુઆરી (February)",
+    "માર્ચ (March)",
+    "એપ્રિલ (April)",
+    "મે (May)",
+    "જૂન (June)",
+    "જુલાઈ (July)",
+    "ઓગસ્ટ (August)",
+    "સપ્ટેમ્બર (September)",
+    "ઓક્ટોબર (October)",
+    "નવેમ્બર (November)",
+    "ડિસેમ્બર (December)",
+  ];
+
   const getBookingsForDate = (dateObj: Date) => {
     const targetStr = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}-${String(dateObj.getDate()).padStart(2, "0")}`;
 
@@ -700,6 +715,100 @@ export default function AdminCalendarPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Calendar Grid (2 Cols on Desktop, Full Width on Mobile) */}
           <div className="lg:col-span-2 bg-white rounded-3xl border-2 border-slate-200 shadow-sm p-2.5 sm:p-6">
+            {/* MONTH NAVIGATION BAR DIRECTLY ABOVE DAYS */}
+            <div className="mb-3.5 pb-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-xl bg-red-100 text-red-900 flex items-center justify-center font-bold shadow-2xs shrink-0">
+                  <CalendarDays className="w-5 h-5 text-red-800" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                      {monthNamesGu[month]} {year}
+                    </h2>
+                    {new Date().getMonth() === month && new Date().getFullYear() === year && (
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
+                        ચાલુ મહિનો (Current)
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    તારીખ અને ઉપલબ્ધતા જોવા માટે મહિનો બદલો
+                  </p>
+                </div>
+              </div>
+
+              {/* Month Switcher Controls */}
+              <div className="flex items-center space-x-1.5 self-start sm:self-auto bg-slate-50 p-1 rounded-2xl border border-slate-200 shadow-2xs flex-wrap gap-y-1">
+                <button
+                  type="button"
+                  onClick={prevMonth}
+                  aria-label="Previous Month"
+                  title="અગાઉનો મહિનો"
+                  className="px-2.5 py-1.5 hover:bg-white rounded-xl text-slate-700 hover:text-slate-900 transition-all shadow-2xs hover:shadow-xs min-h-[34px] flex items-center gap-1 cursor-pointer active:scale-95 text-xs font-bold"
+                >
+                  <ChevronLeft className="w-4 h-4 text-slate-600" />
+                  <span className="hidden sm:inline">અગાઉ (Prev)</span>
+                </button>
+
+                {/* Quick Month Dropdown */}
+                <select
+                  value={month}
+                  onChange={(e) => {
+                    const newD = new Date(year, Number(e.target.value), 1);
+                    setCurrentDate(newD);
+                    setSelectedDate(newD);
+                  }}
+                  className="bg-white border border-slate-200 text-slate-800 font-extrabold text-xs rounded-xl px-2.5 py-1.5 shadow-2xs cursor-pointer outline-none focus:ring-2 focus:ring-blue-500 min-h-[34px]"
+                  title="મહિનો પસંદ કરો"
+                >
+                  {monthNamesGu.map((mName, idx) => (
+                    <option key={idx} value={idx}>
+                      {mName.split(" ")[0]} ({monthNames[idx].slice(0, 3)})
+                    </option>
+                  ))}
+                </select>
+
+                {/* Year Dropdown */}
+                <select
+                  value={year}
+                  onChange={(e) => {
+                    const newD = new Date(Number(e.target.value), month, 1);
+                    setCurrentDate(newD);
+                    setSelectedDate(newD);
+                  }}
+                  className="bg-white border border-slate-200 text-slate-800 font-extrabold text-xs rounded-xl px-2 py-1.5 shadow-2xs cursor-pointer outline-none focus:ring-2 focus:ring-blue-500 min-h-[34px]"
+                  title="વર્ષ પસંદ કરો"
+                >
+                  {[year - 1, year, year + 1, year + 2].map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={goToToday}
+                  title="આજના દિવસ પર જાઓ"
+                  className="px-3 py-1.5 text-xs font-black text-slate-800 hover:bg-white rounded-xl transition-all shadow-2xs hover:shadow-xs whitespace-nowrap min-h-[34px] flex items-center justify-center cursor-pointer active:scale-95"
+                >
+                  આજે (Today)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={nextMonth}
+                  aria-label="Next Month"
+                  title="આગામી મહિનો"
+                  className="px-2.5 py-1.5 hover:bg-white rounded-xl text-slate-700 hover:text-slate-900 transition-all shadow-2xs hover:shadow-xs min-h-[34px] flex items-center gap-1 cursor-pointer active:scale-95 text-xs font-bold"
+                >
+                  <span className="hidden sm:inline">આગામી (Next)</span>
+                  <ChevronRight className="w-4 h-4 text-slate-600" />
+                </button>
+              </div>
+            </div>
+
             <div className="grid grid-cols-7 gap-1 text-center text-[10px] sm:text-xs font-black text-slate-500 pb-2 border-b border-slate-100 mb-2">
               <span className="text-red-700 font-black"><span className="sm:hidden">રવિ</span><span className="hidden sm:inline">રવિ (Sun)</span></span>
               <span><span className="sm:hidden">સોમ</span><span className="hidden sm:inline">સોમ (Mon)</span></span>
