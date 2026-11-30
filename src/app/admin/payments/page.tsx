@@ -403,6 +403,74 @@ function AdminPaymentStatusContent() {
     return found || alphabetFilteredPartyGroups[0];
   }, [alphabetFilteredPartyGroups, selectedPartyKey]);
 
+  // Synchronized Dual-Scroll Refs & State
+  const rightContainerRef = useRef<HTMLDivElement | null>(null);
+  const leftContainerRef = useRef<HTMLDivElement | null>(null);
+  const rightPartyRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
+  const leftPartyRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
+  const isProgrammaticScrollRef = useRef(false);
+  const scrollDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Smooth scroll to a party from left panel click or prev/next navigator
+  const scrollToParty = (partyKey: string) => {
+    setSelectedPartyKey(partyKey);
+    isProgrammaticScrollRef.current = true;
+    if (scrollDebounceTimerRef.current) clearTimeout(scrollDebounceTimerRef.current);
+
+    const rightEl = rightPartyRefs.current[partyKey];
+    const container = rightContainerRef.current;
+    if (rightEl && container) {
+      const targetTop = rightEl.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+      container.scrollTo({ top: Math.max(0, targetTop - 6), behavior: "smooth" });
+    }
+
+    const leftEl = leftPartyRefs.current[partyKey];
+    if (leftEl) {
+      leftEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    scrollDebounceTimerRef.current = setTimeout(() => {
+      isProgrammaticScrollRef.current = false;
+    }, 850);
+  };
+
+  // Scroll-spy listener: as user scrolls the right dossiers, automatically update active selection on both sides
+  const handleRightScroll = () => {
+    if (isProgrammaticScrollRef.current) return;
+    const container = rightContainerRef.current;
+    if (!container) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const containerTop = containerRect.top;
+    let closestPartyKey: string | null = null;
+    let minDistance = Infinity;
+
+    for (const party of alphabetFilteredPartyGroups) {
+      const el = rightPartyRefs.current[party.partyKey];
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        // If the card is in the active viewing slot (top within container's upper area)
+        if (rect.top <= containerTop + 140 && rect.bottom > containerTop + 140) {
+          closestPartyKey = party.partyKey;
+          break;
+        }
+        const dist = Math.abs(rect.top - containerTop);
+        if (dist < minDistance && rect.bottom > containerTop + 40) {
+          minDistance = dist;
+          closestPartyKey = party.partyKey;
+        }
+      }
+    }
+
+    if (closestPartyKey && closestPartyKey !== selectedPartyKey) {
+      setSelectedPartyKey(closestPartyKey);
+      const leftEl = leftPartyRefs.current[closestPartyKey];
+      if (leftEl) {
+        leftEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+  };
+
   // Overall Party Ledger Financial Statistics
   const partyStats = useMemo(() => {
     let totalParties = partyGroups.length;
@@ -1270,7 +1338,10 @@ function AdminPaymentStatusContent() {
                   </div>
 
                   {/* Scrollable compact list */}
-                  <div className="space-y-2 lg:max-h-[calc(100vh-210px)] lg:overflow-y-auto pr-1 scrollbar-thin">
+                  <div
+                    ref={leftContainerRef}
+                    className="space-y-2 lg:max-h-[calc(100vh-210px)] lg:overflow-y-auto pr-1 scrollbar-thin"
+                  >
                     {alphabetFilteredPartyGroups.map((party) => {
                       const isSelectedParty = activeParty?.partyKey === party.partyKey;
                       const badge = getPaymentBadge(party.paymentStatus);
@@ -1278,7 +1349,10 @@ function AdminPaymentStatusContent() {
                       return (
                         <div
                           key={party.partyKey}
-                          onClick={() => setSelectedPartyKey(party.partyKey)}
+                          ref={(el) => {
+                            leftPartyRefs.current[party.partyKey] = el;
+                          }}
+                          onClick={() => scrollToParty(party.partyKey)}
                           className={`group relative p-3 sm:p-3.5 rounded-xl border transition-all duration-200 cursor-pointer ${
                             isSelectedParty
                               ? "bg-white border-amber-500 ring-2 ring-amber-500/20 shadow-md translate-x-0.5"
@@ -1364,547 +1438,598 @@ function AdminPaymentStatusContent() {
                 </div>
 
                 {/* ============================================================== */}
-                {/* RIGHT PANEL (65%-60% width / lg:col-span-7): Sticky Party Dossier & Ledger */}
+                {/* RIGHT PANEL (65%-60% width / lg:col-span-7): Sticky Party Dossiers Feed */}
                 {/* ============================================================== */}
                 <div className="lg:col-span-7 lg:sticky lg:top-4">
-                  {activeParty ? (
-                    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col lg:h-[calc(100vh-140px)] lg:max-h-[calc(100vh-140px)]">
-                      {/* 1. Sticky Header: Customer Name, Status, Phone, Event & Quick Actions */}
-                      <div className="shrink-0 p-4 sm:p-5 border-b border-slate-100 bg-white sticky top-0 z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                              {activeParty.customerName}
-                            </span>
-                            {(() => {
-                              const badge = getPaymentBadge(activeParty.paymentStatus);
-                              return (
-                                <span
-                                  className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${badge.badgeClass}`}
+                  {alphabetFilteredPartyGroups.length > 0 ? (
+                    <div
+                      ref={rightContainerRef}
+                      onScroll={handleRightScroll}
+                      className="space-y-6 lg:h-[calc(100vh-140px)] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto pr-1.5 scrollbar-thin"
+                    >
+                      {alphabetFilteredPartyGroups.map((party, pIdx) => {
+                        const isSelected = activeParty?.partyKey === party.partyKey;
+                        const badge = getPaymentBadge(party.paymentStatus);
+                        const rawPhone = party.customerPhone?.replace(/\D/g, "") || "";
+                        const cleanPhone = rawPhone.startsWith("91") && rawPhone.length === 12
+                          ? rawPhone
+                          : rawPhone.length === 10
+                          ? `91${rawPhone}`
+                          : rawPhone;
+                        const firstB = party.bookings[0] || {};
+                        const waMsg = generateDynamicWhatsAppMessage(firstB, party);
+
+                        return (
+                          <div
+                            key={party.partyKey}
+                            id={`party-dossier-${party.partyKey}`}
+                            ref={(el) => {
+                              rightPartyRefs.current[party.partyKey] = el;
+                            }}
+                            className={`bg-white rounded-2xl border transition-all duration-200 overflow-hidden shadow-sm ${
+                              isSelected
+                                ? "border-amber-500 ring-2 ring-amber-500/25 shadow-md"
+                                : "border-slate-200/90 hover:border-slate-300"
+                            }`}
+                          >
+                            {/* Card Top Banner with Party Navigator & Index */}
+                            <div className="px-4 py-2 bg-gradient-to-r from-slate-50 via-amber-50/30 to-slate-50 border-b border-slate-100 flex items-center justify-between text-xs">
+                              <div className="flex items-center gap-2">
+                                <span className="font-extrabold text-amber-950 text-[11px] px-2 py-0.5 rounded-full bg-amber-100/90 border border-amber-300">
+                                  પાર્ટી {pIdx + 1} / {alphabetFilteredPartyGroups.length}
+                                </span>
+                                <span className="text-[11px] text-slate-500 font-mono hidden sm:inline">
+                                  {party.dateRange.label}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={pIdx === 0}
+                                  onClick={() => scrollToParty(alphabetFilteredPartyGroups[pIdx - 1].partyKey)}
+                                  className="px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition flex items-center gap-1 text-slate-700 shadow-2xs cursor-pointer"
+                                  title="પાછલી પાર્ટી જુઓ"
                                 >
-                                  {badge.shortLabel}
-                                </span>
-                              );
-                            })()}
-                            {activeParty.eventType && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                                {activeParty.eventType}
-                              </span>
-                            )}
-                          </div>
+                                  <ChevronLeft className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">પાછલી પાર્ટી</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={pIdx === alphabetFilteredPartyGroups.length - 1}
+                                  onClick={() => scrollToParty(alphabetFilteredPartyGroups[pIdx + 1].partyKey)}
+                                  className="px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition flex items-center gap-1 text-slate-700 shadow-2xs cursor-pointer"
+                                  title="આગલી પાર્ટી જુઓ"
+                                >
+                                  <span className="hidden sm:inline">આગલી પાર્ટી</span>
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
 
-                          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                            {activeParty.customerPhone && (
-                              <a
-                                href={`tel:${activeParty.customerPhone}`}
-                                className="flex items-center gap-1 text-blue-700 hover:underline font-mono font-bold"
-                              >
-                                <Phone className="w-3.5 h-3.5" />
-                                <span>{activeParty.customerPhone}</span>
-                              </a>
-                            )}
-                            {activeParty.customerAddress && (
-                              <span className="flex items-center gap-1 text-slate-500">
-                                <MapPin className="w-3 h-3" />
-                                <span className="truncate max-w-xs">{activeParty.customerAddress}</span>
-                              </span>
-                            )}
-                            <span className="flex items-center gap-1 text-amber-900 font-bold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/70">
-                              <Calendar className="w-3 h-3 text-amber-700" />
-                              <span>{activeParty.dateRange.label}</span>
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Top Action Buttons (Edit, Add Jama, Deposit Action, Audit, Receipt) */}
-                        <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-center">
-                          <Link
-                            href={`/admin/bookings?edit=${activeParty.bookings[0]?.id}`}
-                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 transition cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-[0.98]"
-                            title="આ પાર્ટી અને સુવિધાઓની વિગતો સુધારો (Edit Party & Facilities)"
-                          >
-                            <Edit3 className="w-3.5 h-3.5 text-amber-700" />
-                            <span>સુધારો</span>
-                          </Link>
-
-                          <button
-                            type="button"
-                            onClick={() => handleOpenJamaModal(activeParty)}
-                            className="px-3.5 py-1.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 shadow-sm shadow-amber-600/30 transition cursor-pointer flex items-center gap-1.5 active:scale-[0.98]"
-                          >
-                            <Plus className="w-4 h-4" />
-                            <span>+ જમા કરો</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleOpenDepositModal(activeParty)}
-                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-amber-950 bg-amber-100/90 hover:bg-amber-200 border border-amber-300 transition cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-[0.98]"
-                            title="ડિપોઝિટ રિફંડ / આવકમાં જમા / રિવર્સ એન્ટ્રી વ્યવસ્થાપન"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5 text-amber-800" />
-                            <span>ડિપોઝિટ એક્શન</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleOpenManualAuditModal({ party: activeParty })}
-                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                          >
-                            <Shield className="w-3.5 h-3.5 text-slate-600" />
-                            <span>ઓડિટ</span>
-                          </button>
-
-                          <Link
-                            href={`/admin/reports?party=${encodeURIComponent(activeParty.customerPhone || activeParty.customerName)}`}
-                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                            title="આ પાર્ટીનો સત્તાવાર ઓડિટ રેકોર્ડ જુઓ"
-                          >
-                            <BarChart3 className="w-3.5 h-3.5 text-blue-700" />
-                            <span>ઓડિટ રજિસ્ટર</span>
-                          </Link>
-
-                          <button
-                            type="button"
-                            onClick={() => setViewingParty(activeParty)}
-                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer flex items-center gap-1 shadow-2xs"
-                          >
-                            <Receipt className="w-3.5 h-3.5" />
-                            <span>રસીદ</span>
-                          </button>
-
-                          {(() => {
-                            const rawPhone = activeParty.customerPhone?.replace(/\D/g, "") || "";
-                            const cleanPhone = rawPhone.startsWith("91") && rawPhone.length === 12
-                              ? rawPhone
-                              : rawPhone.length === 10
-                              ? `91${rawPhone}`
-                              : rawPhone;
-                            const firstB = activeParty.bookings[0] || {};
-                            const waMsg = generateDynamicWhatsAppMessage(firstB, activeParty);
-                            if (!rawPhone) return null;
-                            return (
-                              <a
-                                href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMsg)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition cursor-pointer flex items-center gap-1 shadow-2xs"
-                                title="ડાયનેમિક વોટ્સએપ મેસેજ મોકલો (પેમેન્ટ અને ડિપોઝિટ વિગત સાથે)"
-                              >
-                                <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>વોટ્સએપ</span>
-                              </a>
-                            );
-                          })()}
-                        </div>
-                      </div>
-
-                      {/* 2. Independent Scrollable Dossier Body */}
-                      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 scrollbar-thin">
-                        {/* 4-METRIC FINANCIAL STRIP */}
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                          {/* 1. Total Rent */}
-                          <div>
-                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                              ૧. કુલ રકમ (Total)
-                            </span>
-                            <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums">
-                              ₹{activeParty.total.toLocaleString("en-IN")}
-                            </span>
-                            <span className="text-[10px] text-slate-400 block">સુવિધા ભાડું</span>
-                          </div>
-
-                          {/* 2. Total with Discount */}
-                          <div>
-                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                              ૨. ડિસ્કાઉન્ટ બાદ રકમ
-                            </span>
-                            <span className="text-base sm:text-lg font-black text-blue-900 tabular-nums">
-                              ₹{activeParty.totalWithDiscount.toLocaleString("en-IN")}
-                            </span>
-                            <span className="text-[10px] text-blue-600 block">
-                              {activeParty.discountAmount > 0
-                                ? `-₹${activeParty.discountAmount.toLocaleString("en-IN")} ડિસ્કાઉન્ટ`
-                                : "૦% ડિસ્કાઉન્ટ"}
-                            </span>
-                          </div>
-
-                          {/* 3. Caution Deposit */}
-                          {(() => {
-                            const depInfo = getDepositStatusInfo(activeParty.depositStatus);
-                            return (
-                              <div className="flex flex-col justify-between">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                    ૩. ડિપોઝિટ (Deposit)
+                            {/* 1. Header: Customer Name, Status, Phone, Event & Quick Actions */}
+                            <div className="p-4 sm:p-5 border-b border-slate-100 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                                    {party.customerName}
                                   </span>
                                   <span
-                                    className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold border ${depInfo.badgeClass}`}
+                                    className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${badge.badgeClass}`}
                                   >
-                                    {depInfo.shortLabel}
+                                    {badge.shortLabel}
+                                  </span>
+                                  {party.eventType && (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                                      {party.eventType}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                                  {party.customerPhone && (
+                                    <a
+                                      href={`tel:${party.customerPhone}`}
+                                      className="flex items-center gap-1 text-blue-700 hover:underline font-mono font-bold"
+                                    >
+                                      <Phone className="w-3.5 h-3.5" />
+                                      <span>{party.customerPhone}</span>
+                                    </a>
+                                  )}
+                                  {party.customerAddress && (
+                                    <span className="flex items-center gap-1 text-slate-500">
+                                      <MapPin className="w-3 h-3" />
+                                      <span className="truncate max-w-xs">{party.customerAddress}</span>
+                                    </span>
+                                  )}
+                                  <span className="flex items-center gap-1 text-amber-900 font-bold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/70">
+                                    <Calendar className="w-3 h-3 text-amber-700" />
+                                    <span>{party.dateRange.label}</span>
                                   </span>
                                 </div>
-                                <div className="flex items-baseline justify-between mt-1">
-                                  <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums">
-                                    ₹{activeParty.deposit.toLocaleString("en-IN")}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenDepositModal(activeParty)}
-                                    className="text-[10px] font-bold text-amber-800 hover:text-amber-950 hover:underline cursor-pointer flex items-center gap-0.5"
+                              </div>
+
+                              {/* Top Action Buttons (Edit, Add Jama, Deposit Action, Audit, Receipt) */}
+                              <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-center">
+                                <Link
+                                  href={`/admin/bookings?edit=${party.bookings[0]?.id}`}
+                                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 transition cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-[0.98]"
+                                  title="આ પાર્ટી અને સુવિધાઓની વિગતો સુધારો (Edit Party & Facilities)"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5 text-amber-700" />
+                                  <span>સુધારો</span>
+                                </Link>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenJamaModal(party)}
+                                  className="px-3.5 py-1.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 shadow-sm shadow-amber-600/30 transition cursor-pointer flex items-center gap-1.5 active:scale-[0.98]"
+                                >
+                                  <Plus className="w-4 h-4" />
+                                  <span>+ જમા કરો</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenDepositModal(party)}
+                                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-amber-950 bg-amber-100/90 hover:bg-amber-200 border border-amber-300 transition cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-[0.98]"
+                                  title="ડિપોઝિટ રિફંડ / આવકમાં જમા / રિવર્સ એન્ટ્રી વ્યવસ્થાપન"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5 text-amber-800" />
+                                  <span>ડિપોઝિટ એક્શન</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenManualAuditModal({ party })}
+                                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                                >
+                                  <Shield className="w-3.5 h-3.5 text-slate-600" />
+                                  <span>ઓડિટ</span>
+                                </button>
+
+                                <Link
+                                  href={`/admin/reports?party=${encodeURIComponent(party.customerPhone || party.customerName)}`}
+                                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                                  title="આ પાર્ટીનો સત્તાવાર ઓડિટ રેકોર્ડ જુઓ"
+                                >
+                                  <BarChart3 className="w-3.5 h-3.5 text-blue-700" />
+                                  <span>ઓડિટ રજિસ્ટર</span>
+                                </Link>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingParty(party)}
+                                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                                >
+                                  <Receipt className="w-3.5 h-3.5" />
+                                  <span>રસીદ</span>
+                                </button>
+
+                                {cleanPhone && (
+                                  <a
+                                    href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMsg)}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                                    title="ડાયનેમિક વોટ્સએપ મેસેજ મોકલો (પેમેન્ટ અને ડિપોઝિટ વિગત સાથે)"
                                   >
-                                    <span>રિફંડ</span>
-                                    <ArrowRight className="w-2.5 h-2.5" />
-                                  </button>
-                                </div>
-                                <span className="text-[10px] text-slate-500 block truncate" title={depInfo.description}>
-                                  {activeParty.depositStatus === "FORFEITED_TO_INCOME"
-                                    ? "💰 આવકમાં જમા લીધેલ"
-                                    : activeParty.depositStatus === "REVERSED_REFUND"
-                                    ? "🔄 રિવર્સ રિફંડ આપેલ"
-                                    : activeParty.depositStatus === "REFUNDED"
-                                    ? "↩️ પાર્ટીને પરત કરેલ"
-                                    : "🛡️ અનામત ચાલુ"}
-                                </span>
-                                {activeParty.depositStatus === "REVERSED_REFUND" && activeParty.depositRecord?.lastReverseRemark && (
-                                  <span
-                                    className="text-[9px] text-purple-900 font-semibold block truncate mt-0.5"
-                                    title={activeParty.depositRecord.lastReverseRemark}
-                                  >
-                                    રીમાર્ક: {activeParty.depositRecord.lastReverseRemark}
-                                  </span>
+                                    <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>વોટ્સએપ</span>
+                                  </a>
                                 )}
                               </div>
-                            );
-                          })()}
-
-                          {/* 4. Net (After Deposit) */}
-                          <div className="bg-amber-100/60 p-2 rounded-lg border border-amber-200/80">
-                            <span className="text-[10px] font-black text-amber-900 uppercase tracking-wider block">
-                              ૪. ચુકવવાપાત્ર નેટ (Net)
-                            </span>
-                            <span className="text-base sm:text-lg font-black text-amber-950 tabular-nums">
-                              ₹{activeParty.net.toLocaleString("en-IN")}
-                            </span>
-                            <span className="text-[10px] text-amber-800 font-bold block">
-                              ભાડું + ડિપોઝિટ
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Net Remaining Balance & Payment Status Banner */}
-                        <div className="p-3.5 rounded-xl bg-gradient-to-r from-emerald-50/70 via-slate-50 to-white border border-emerald-200 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs">
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-black text-emerald-900 flex items-center gap-1">
-                                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                                <span>અત્યાર સુધી જમા રકમ:</span>
-                              </span>
-                              <span className="text-base font-black text-emerald-800 tabular-nums">
-                                ₹{activeParty.totalJama.toLocaleString("en-IN")}
-                              </span>
-                              <span className="text-[11px] text-slate-500 font-medium">
-                                ({activeParty.jamaEntries.length} રસીદો જમા)
-                              </span>
                             </div>
-                            <div className="text-[11px] text-slate-500 font-mono">
-                              કુલ નેટ ₹{activeParty.net.toLocaleString("en-IN")} માંથી અત્યાર સુધી ₹{activeParty.totalJama.toLocaleString("en-IN")} જમા થયેલ છે.
-                            </div>
-                          </div>
 
-                          <div className="text-right shrink-0 border-t md:border-t-0 md:border-l border-slate-200 pt-2 md:pt-0 md:pl-4">
-                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                              બાકી રહેતી નેટ રકમ (Net Remaining)
-                            </span>
-                            <div className="flex items-center justify-end gap-1.5">
-                              <span
-                                className={`text-xl font-black tabular-nums ${
-                                  activeParty.netRemaining === 0 ? "text-emerald-700" : "text-rose-700"
-                                }`}
-                              >
-                                ₹{activeParty.netRemaining.toLocaleString("en-IN")}
-                              </span>
-                              {activeParty.netRemaining === 0 ? (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                  ✓ પૂર્ણ ચુકતે
-                                </span>
-                              ) : activeParty.totalJama > 0 ? (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                                  આંશિક જમા
-                                </span>
-                              ) : (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300">
-                                  બાકી
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              ₹{activeParty.net.toLocaleString("en-IN")} - ₹{activeParty.totalJama.toLocaleString("en-IN")}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Booked Facilities Section (Itemized Rows) */}
-                        <div className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-2xs">
-                          <div className="bg-slate-50/90 px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between">
-                            <span className="text-xs font-black text-slate-700 flex items-center gap-1.5">
-                              <Building className="w-3.5 h-3.5 text-amber-700" />
-                              <span>બુક કરેલ સુવિધાઓ ({activeParty.bookings.length}):</span>
-                            </span>
-                            <span className="text-[11px] font-bold text-slate-600">
-                              કુલ સુવિધા ભાડું: ₹{activeParty.total.toLocaleString("en-IN")}
-                            </span>
-                          </div>
-
-                          <div className="divide-y divide-slate-100">
-                            {activeParty.bookings.map((b, idx) => (
-                              <div
-                                key={b.id || idx}
-                                className="p-3 hover:bg-slate-50/60 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                              >
-                                <div className="space-y-0.5">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-xs font-bold text-slate-900">
-                                      {b.facility?.name || "સુવિધા"}
-                                    </span>
-                                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-50 text-amber-900 border border-amber-200 font-bold">
-                                      {b.bookingNumber}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-3 text-[11px] text-slate-500 flex-wrap">
-                                    <span className="flex items-center gap-1">
-                                      <Calendar className="w-3 h-3 text-slate-400" />
-                                      <span>
-                                        {new Date(b.startDate).toLocaleDateString("en-IN", {
-                                          day: "numeric",
-                                          month: "short",
-                                          year: "numeric",
-                                        })}
-                                      </span>
-                                    </span>
-                                    <span className="bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded font-medium text-[10px]">
-                                      ⏱️ {b.slot || "સમય સ્લોટ"}
-                                    </span>
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
-                                  <span className="text-xs font-black text-slate-900 tabular-nums font-mono">
-                                    ₹{(b.facilityAmount || b.totalAmount || 0).toLocaleString("en-IN")}
+                            {/* Dossier Body */}
+                            <div className="p-4 sm:p-5 space-y-4">
+                              {/* 4-METRIC FINANCIAL STRIP */}
+                              <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                {/* 1. Total Rent */}
+                                <div>
+                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                                    ૧. કુલ રકમ (Total)
                                   </span>
-                                  <Link
-                                    href={`/admin/bookings?edit=${b.id}`}
-                                    className="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold inline-flex items-center gap-1 transition"
-                                    title="આ સુવિધા, તારીખ અથવા રકમ સુધારો"
-                                  >
-                                    <Edit3 className="w-2.5 h-2.5 text-amber-700" />
-                                    <span>Edit</span>
-                                  </Link>
+                                  <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums">
+                                    ₹{party.total.toLocaleString("en-IN")}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 block">સુવિધા ભાડું</span>
                                 </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
 
-                        {/* Detailed Recorded Jama Entries Ledger */}
-                        <div className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-2xs">
-                          <div className="bg-emerald-50/70 px-3.5 py-2.5 border-b border-emerald-200 flex items-center justify-between">
-                            <span className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
-                              <History className="w-3.5 h-3.5 text-emerald-700" />
-                              <span>જમા થયેલ રસીદોનો ઇતિહાસ (Recorded Jama Entries)</span>
-                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-white text-emerald-800 border border-emerald-200">
-                                {activeParty.jamaEntries.length} એન્ટ્રીઓ
-                              </span>
-                            </span>
+                                {/* 2. Total with Discount */}
+                                <div>
+                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                                    ૨. ડિસ્કાઉન્ટ બાદ રકમ
+                                  </span>
+                                  <span className="text-base sm:text-lg font-black text-blue-900 tabular-nums">
+                                    ₹{party.totalWithDiscount.toLocaleString("en-IN")}
+                                  </span>
+                                  <span className="text-[10px] text-blue-600 block">
+                                    {party.discountAmount > 0
+                                      ? `-₹${party.discountAmount.toLocaleString("en-IN")} ડિસ્કાઉન્ટ`
+                                      : "૦% ડિસ્કાઉન્ટ"}
+                                  </span>
+                                </div>
 
-                            <button
-                              type="button"
-                              onClick={() => handleOpenJamaModal(activeParty)}
-                              className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 transition flex items-center gap-1 cursor-pointer shadow-2xs"
-                            >
-                              <Plus className="w-3 h-3" />
-                              <span>+ જમા કરો</span>
-                            </button>
-                          </div>
-
-                          {activeParty.jamaEntries.length > 0 ? (
-                            <div className="divide-y divide-slate-100">
-                              {activeParty.jamaEntries.map((ent, idx) => (
-                                <div
-                                  key={ent.id || idx}
-                                  className="p-3 hover:bg-emerald-50/30 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                                >
-                                  <div className="space-y-1">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      <span className="font-mono font-bold text-slate-500">
-                                        #{idx + 1}
+                                {/* 3. Caution Deposit */}
+                                {(() => {
+                                  const depInfo = getDepositStatusInfo(party.depositStatus);
+                                  return (
+                                    <div className="flex flex-col justify-between">
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                                          ૩. ડિપોઝિટ (Deposit)
+                                        </span>
+                                        <span
+                                          className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold border ${depInfo.badgeClass}`}
+                                        >
+                                          {depInfo.shortLabel}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-baseline justify-between mt-1">
+                                        <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums">
+                                          ₹{party.deposit.toLocaleString("en-IN")}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleOpenDepositModal(party)}
+                                          className="text-[10px] font-bold text-amber-800 hover:text-amber-950 hover:underline cursor-pointer flex items-center gap-0.5"
+                                        >
+                                          <span>રિફંડ</span>
+                                          <ArrowRight className="w-2.5 h-2.5" />
+                                        </button>
+                                      </div>
+                                      <span className="text-[10px] text-slate-500 block truncate" title={depInfo.description}>
+                                        {party.depositStatus === "FORFEITED_TO_INCOME"
+                                          ? "💰 આવકમાં જમા લીધેલ"
+                                          : party.depositStatus === "REVERSED_REFUND"
+                                          ? "🔄 રિવર્સ રિફંડ આપેલ"
+                                          : party.depositStatus === "REFUNDED"
+                                          ? "↩️ પાર્ટીને પરત કરેલ"
+                                          : "🛡️ અનામત ચાલુ"}
                                       </span>
-                                      <span className="font-bold text-slate-800">
-                                        📅 {ent.date}
-                                      </span>
-                                      <span className="font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200 text-[10px]">
-                                        {formatPaymentMode(ent.method)}
-                                      </span>
-                                      {ent.refNo && (
-                                        <span className="text-[10px] font-mono bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded border border-slate-200">
-                                          Ref: {ent.refNo}
+                                      {party.depositStatus === "REVERSED_REFUND" && party.depositRecord?.lastReverseRemark && (
+                                        <span
+                                          className="text-[9px] text-purple-900 font-semibold block truncate mt-0.5"
+                                          title={party.depositRecord.lastReverseRemark}
+                                        >
+                                          રીમાર્ક: {party.depositRecord.lastReverseRemark}
                                         </span>
                                       )}
                                     </div>
-                                    {ent.notes && (
-                                      <div className="text-[11px] text-slate-600 pl-3 border-l-2 border-emerald-300 italic">
-                                        {ent.notes}
+                                  );
+                                })()}
+
+                                {/* 4. Net (After Deposit) */}
+                                <div className="bg-amber-100/60 p-2 rounded-lg border border-amber-200/80">
+                                  <span className="text-[10px] font-black text-amber-900 uppercase tracking-wider block">
+                                    ૪. ચુકવવાપાત્ર નેટ (Net)
+                                  </span>
+                                  <span className="text-base sm:text-lg font-black text-amber-950 tabular-nums">
+                                    ₹{party.net.toLocaleString("en-IN")}
+                                  </span>
+                                  <span className="text-[10px] text-amber-800 font-bold block">
+                                    ભાડું + ડિપોઝિટ
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Net Remaining Balance & Payment Status Banner */}
+                              <div className="p-3.5 rounded-xl bg-gradient-to-r from-emerald-50/70 via-slate-50 to-white border border-emerald-200 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs">
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs font-black text-emerald-900 flex items-center gap-1">
+                                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                      <span>અત્યાર સુધી જમા રકમ:</span>
+                                    </span>
+                                    <span className="text-base font-black text-emerald-800 tabular-nums">
+                                      ₹{party.totalJama.toLocaleString("en-IN")}
+                                    </span>
+                                    <span className="text-[11px] text-slate-500 font-medium">
+                                      ({party.jamaEntries.length} રસીદો જમા)
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 font-mono">
+                                    કુલ નેટ ₹{party.net.toLocaleString("en-IN")} માંથી અત્યાર સુધી ₹{party.totalJama.toLocaleString("en-IN")} જમા થયેલ છે.
+                                  </div>
+                                </div>
+
+                                <div className="text-right shrink-0 border-t md:border-t-0 md:border-l border-slate-200 pt-2 md:pt-0 md:pl-4">
+                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                                    બાકી રહેતી નેટ રકમ (Net Remaining)
+                                  </span>
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <span
+                                      className={`text-xl font-black tabular-nums ${
+                                        party.netRemaining === 0 ? "text-emerald-700" : "text-rose-700"
+                                      }`}
+                                    >
+                                      ₹{party.netRemaining.toLocaleString("en-IN")}
+                                    </span>
+                                    {party.netRemaining === 0 ? (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                        ✓ પૂર્ણ ચુકતે
+                                      </span>
+                                    ) : party.totalJama > 0 ? (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                                        આંશિક જમા
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300">
+                                        બાકી
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-[10px] text-slate-400 font-mono">
+                                    ₹{party.net.toLocaleString("en-IN")} - ₹{party.totalJama.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Booked Facilities Section (Itemized Rows) */}
+                              <div className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-2xs">
+                                <div className="bg-slate-50/90 px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                                  <span className="text-xs font-black text-slate-700 flex items-center gap-1.5">
+                                    <Building className="w-3.5 h-3.5 text-amber-700" />
+                                    <span>બુક કરેલ સુવિધાઓ ({party.bookings.length}):</span>
+                                  </span>
+                                  <span className="text-[11px] font-bold text-slate-600">
+                                    કુલ સુવિધા ભાડું: ₹{party.total.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+
+                                <div className="divide-y divide-slate-100">
+                                  {party.bookings.map((b, idx) => (
+                                    <div
+                                      key={b.id || idx}
+                                      className="p-3 hover:bg-slate-50/60 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                    >
+                                      <div className="space-y-0.5">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span className="text-xs font-bold text-slate-900">
+                                            {b.facility?.name || "સુવિધા"}
+                                          </span>
+                                          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-50 text-amber-900 border border-amber-200 font-bold">
+                                            {b.bookingNumber}
+                                          </span>
+                                        </div>
+                                        <div className="flex items-center gap-3 text-[11px] text-slate-500 flex-wrap">
+                                          <span className="flex items-center gap-1">
+                                            <Calendar className="w-3 h-3 text-slate-400" />
+                                            <span>
+                                              {new Date(b.startDate).toLocaleDateString("en-IN", {
+                                                day: "numeric",
+                                                month: "short",
+                                                year: "numeric",
+                                              })}
+                                            </span>
+                                          </span>
+                                          <span className="bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded font-medium text-[10px]">
+                                            ⏱️ {b.slot || "સમય સ્લોટ"}
+                                          </span>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
+                                        <span className="text-xs font-black text-slate-900 tabular-nums font-mono">
+                                          ₹{(b.facilityAmount || b.totalAmount || 0).toLocaleString("en-IN")}
+                                        </span>
+                                        <Link
+                                          href={`/admin/bookings?edit=${b.id}`}
+                                          className="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold inline-flex items-center gap-1 transition"
+                                          title="આ સુવિધા, તારીખ અથવા રકમ સુધારો"
+                                        >
+                                          <Edit3 className="w-2.5 h-2.5 text-amber-700" />
+                                          <span>Edit</span>
+                                        </Link>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {/* Detailed Recorded Jama Entries Ledger */}
+                              <div className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-2xs">
+                                <div className="bg-emerald-50/70 px-3.5 py-2.5 border-b border-emerald-200 flex items-center justify-between">
+                                  <span className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
+                                    <History className="w-3.5 h-3.5 text-emerald-700" />
+                                    <span>જમા થયેલ રસીદોનો ઇતિહાસ (Recorded Jama Entries)</span>
+                                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-white text-emerald-800 border border-emerald-200">
+                                      {party.jamaEntries.length} એન્ટ્રીઓ
+                                    </span>
+                                  </span>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenJamaModal(party)}
+                                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 transition flex items-center gap-1 cursor-pointer shadow-2xs"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                    <span>+ જમા કરો</span>
+                                  </button>
+                                </div>
+
+                                {party.jamaEntries.length > 0 ? (
+                                  <div className="divide-y divide-slate-100">
+                                    {party.jamaEntries.map((ent, idx) => (
+                                      <div
+                                        key={ent.id || idx}
+                                        className="p-3 hover:bg-emerald-50/30 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                                      >
+                                        <div className="space-y-1">
+                                          <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="font-mono font-bold text-slate-500">
+                                              #{idx + 1}
+                                            </span>
+                                            <span className="font-bold text-slate-800">
+                                              📅 {ent.date}
+                                            </span>
+                                            <span className="font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200 text-[10px]">
+                                              {formatPaymentMode(ent.method)}
+                                            </span>
+                                            {ent.refNo && (
+                                              <span className="text-[10px] font-mono bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded border border-slate-200">
+                                                Ref: {ent.refNo}
+                                              </span>
+                                            )}
+                                          </div>
+                                          {ent.notes && (
+                                            <div className="text-[11px] text-slate-600 pl-3 border-l-2 border-emerald-300 italic">
+                                              {ent.notes}
+                                            </div>
+                                          )}
+                                        </div>
+
+                                        <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
+                                          <span className="text-sm font-black text-emerald-800 tabular-nums">
+                                            + ₹{ent.amount.toLocaleString("en-IN")}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <div className="p-6 text-center text-xs text-slate-500 bg-slate-50/50 space-y-2">
+                                    <p>હજુ સુધી આ પાર્ટી માટે કોઈ જમા રસીદ નોંધાયેલ નથી.</p>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenJamaModal(party)}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 shadow-2xs transition"
+                                    >
+                                      <Plus className="w-3.5 h-3.5 text-emerald-700" />
+                                      <span>+ પ્રથમ જમા રકમ ઉમેરો</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Caution Deposit Ledger Card */}
+                              <div className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-2xs">
+                                <div className="bg-amber-50/80 px-3.5 py-2.5 border-b border-amber-200 flex items-center justify-between">
+                                  <span className="text-xs font-black text-amber-950 flex items-center gap-1.5">
+                                    <Shield className="w-3.5 h-3.5 text-amber-700" />
+                                    <span>અનામત ડિપોઝિટ ખાતું (Caution Deposit Ledger)</span>
+                                  </span>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenDepositModal(party)}
+                                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-amber-950 bg-amber-200/80 hover:bg-amber-300 transition flex items-center gap-1 cursor-pointer border border-amber-300 shadow-2xs"
+                                  >
+                                    <RotateCcw className="w-3 h-3 text-amber-800" />
+                                    <span>ડિપોઝિટ એક્શન</span>
+                                  </button>
+                                </div>
+
+                                <div className="p-3.5 space-y-2 text-xs">
+                                  <div className="flex items-center justify-between flex-wrap gap-2">
+                                    <div>
+                                      <span className="text-[10px] text-slate-500 block uppercase font-bold">ડિપોઝિટ રકમ</span>
+                                      <span className="text-base font-black text-slate-900 tabular-nums">
+                                        ₹{party.deposit.toLocaleString("en-IN")}
+                                      </span>
+                                    </div>
+
+                                    <div>
+                                      <span className="text-[10px] text-slate-500 block uppercase font-bold text-right">સ્થિતિ</span>
+                                      {(() => {
+                                        const depInfo = getDepositStatusInfo(party.depositStatus);
+                                        return (
+                                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border inline-block ${depInfo.badgeClass}`}>
+                                            {depInfo.shortLabel}
+                                          </span>
+                                        );
+                                      })()}
+                                    </div>
+                                  </div>
+
+                                  <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700">
+                                    {party.depositStatus === "FORFEITED_TO_INCOME" ? (
+                                      <div className="space-y-0.5">
+                                        <div className="font-bold text-rose-800 flex items-center gap-1">
+                                          <span>💰 આવકમાં જમા લીધેલ (Forfeited to Income)</span>
+                                        </div>
+                                        <div className="text-slate-600">
+                                          પાર્ટી નિયત સમયગાળામાં ડિપોઝિટ લેવા ન આવતા આ રકમ ટ્રસ્ટની આવક ખાતે જમા લેવામાં આવેલ છે.
+                                        </div>
+                                      </div>
+                                    ) : party.depositStatus === "REVERSED_REFUND" ? (
+                                      <div className="space-y-0.5">
+                                        <div className="font-bold text-purple-900 flex items-center gap-1">
+                                          <span>🔄 રિવર્સ રિફંડ આપેલ (Reversed to Refund)</span>
+                                        </div>
+                                        {party.depositRecord?.lastReverseRemark && (
+                                          <div className="text-purple-800 font-medium">
+                                            નોંધ: {party.depositRecord.lastReverseRemark}
+                                          </div>
+                                        )}
+                                      </div>
+                                    ) : party.depositStatus === "REFUNDED" ? (
+                                      <div className="space-y-0.5">
+                                        <div className="font-bold text-blue-900 flex items-center gap-1">
+                                          <span>↩️ પાર્ટીને પરત (રિફંડ) કરેલ છે.</span>
+                                        </div>
+                                        {(() => {
+                                          const latestEntry = party.depositRecord?.history?.[party.depositRecord.history.length - 1];
+                                          const refundDate = latestEntry?.date || party.depositRecord?.lastUpdatedDate;
+                                          return (
+                                            <div className="text-slate-600">
+                                              {refundDate ? `તારીખ: ${refundDate}` : ""}
+                                              {latestEntry?.paymentMode ? ` • ${formatPaymentMode(latestEntry.paymentMode)}` : ""}
+                                              {latestEntry?.refNo ? ` • Ref: ${latestEntry.refNo}` : ""}
+                                              {latestEntry?.notes ? ` • નોંધ: ${latestEntry.notes}` : ""}
+                                            </div>
+                                          );
+                                        })()}
+                                      </div>
+                                    ) : (
+                                      <div className="text-slate-600">
+                                        🛡️ અનામત ડિપોઝિટ હાલ સંસ્થા પાસે જમા છે. પ્રસંગ પૂર્ણ થયા બાદ નિયમોનુસાર પરત (રિફંડ) કરવામાં આવશે.
                                       </div>
                                     )}
                                   </div>
-
-                                  <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
-                                    <span className="text-sm font-black text-emerald-800 tabular-nums">
-                                      + ₹{ent.amount.toLocaleString("en-IN")}
-                                    </span>
-                                  </div>
                                 </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="p-6 text-center text-xs text-slate-500 bg-slate-50/50 space-y-2">
-                              <p>હજુ સુધી આ પાર્ટી માટે કોઈ જમા રસીદ નોંધાયેલ નથી.</p>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenJamaModal(activeParty)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 shadow-2xs transition"
-                              >
-                                <Plus className="w-3.5 h-3.5 text-emerald-700" />
-                                <span>+ પ્રથમ જમા રકમ ઉમેરો</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Caution Deposit Ledger Card */}
-                        <div className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-2xs">
-                          <div className="bg-amber-50/80 px-3.5 py-2.5 border-b border-amber-200 flex items-center justify-between">
-                            <span className="text-xs font-black text-amber-950 flex items-center gap-1.5">
-                              <Shield className="w-3.5 h-3.5 text-amber-700" />
-                              <span>અનામત ડિપોઝિટ ખાતું (Caution Deposit Ledger)</span>
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={() => handleOpenDepositModal(activeParty)}
-                              className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-amber-950 bg-amber-200/80 hover:bg-amber-300 transition flex items-center gap-1 cursor-pointer border border-amber-300 shadow-2xs"
-                            >
-                              <RotateCcw className="w-3 h-3 text-amber-800" />
-                              <span>ડિપોઝિટ એક્શન</span>
-                            </button>
-                          </div>
-
-                          <div className="p-3.5 space-y-2 text-xs">
-                            <div className="flex items-center justify-between flex-wrap gap-2">
-                              <div>
-                                <span className="text-[10px] text-slate-500 block uppercase font-bold">ડિપોઝિટ રકમ</span>
-                                <span className="text-base font-black text-slate-900 tabular-nums">
-                                  ₹{activeParty.deposit.toLocaleString("en-IN")}
-                                </span>
                               </div>
 
-                              <div>
-                                <span className="text-[10px] text-slate-500 block uppercase font-bold text-right">સ્થિતિ</span>
-                                {(() => {
-                                  const depInfo = getDepositStatusInfo(activeParty.depositStatus);
-                                  return (
-                                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border inline-block ${depInfo.badgeClass}`}>
-                                      {depInfo.shortLabel}
-                                    </span>
-                                  );
-                                })()}
-                              </div>
-                            </div>
-
-                            <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700">
-                              {activeParty.depositStatus === "FORFEITED_TO_INCOME" ? (
+                              {/* Customer Information & Reports Quick Links */}
+                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
                                 <div className="space-y-0.5">
-                                  <div className="font-bold text-rose-800 flex items-center gap-1">
-                                    <span>💰 આવકમાં જમા લીધેલ (Forfeited to Income)</span>
-                                  </div>
-                                  <div className="text-slate-600">
-                                    પાર્ટી નિયત સમયગાળામાં ડિપોઝિટ લેવા ન આવતા આ રકમ ટ્રસ્ટની આવક ખાતે જમા લેવામાં આવેલ છે.
-                                  </div>
-                                </div>
-                              ) : activeParty.depositStatus === "REVERSED_REFUND" ? (
-                                <div className="space-y-0.5">
-                                  <div className="font-bold text-purple-900 flex items-center gap-1">
-                                    <span>🔄 રિવર્સ રિફંડ આપેલ (Reversed to Refund)</span>
-                                  </div>
-                                  {activeParty.depositRecord?.lastReverseRemark && (
-                                    <div className="text-purple-800 font-medium">
-                                      નોંધ: {activeParty.depositRecord.lastReverseRemark}
-                                    </div>
+                                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">અરજદાર વિગત</span>
+                                  <div className="font-bold text-slate-800">{party.customerName}</div>
+                                  {party.customerPhone && (
+                                    <div className="text-[11px] font-mono text-slate-600">📞 {party.customerPhone}</div>
+                                  )}
+                                  {party.customerAddress && (
+                                    <div className="text-[11px] text-slate-500">📍 {party.customerAddress}</div>
                                   )}
                                 </div>
-                              ) : activeParty.depositStatus === "REFUNDED" ? (
-                                <div className="space-y-0.5">
-                                  <div className="font-bold text-blue-900 flex items-center gap-1">
-                                    <span>↩️ પાર્ટીને પરત (રિફંડ) કરેલ છે.</span>
-                                  </div>
-                                  {(() => {
-                                    const latestEntry = activeParty.depositRecord?.history?.[activeParty.depositRecord.history.length - 1];
-                                    const refundDate = latestEntry?.date || activeParty.depositRecord?.lastUpdatedDate;
-                                    return (
-                                      <div className="text-slate-600">
-                                        {refundDate ? `તારીખ: ${refundDate}` : ""}
-                                        {latestEntry?.paymentMode ? ` • ${formatPaymentMode(latestEntry.paymentMode)}` : ""}
-                                        {latestEntry?.refNo ? ` • Ref: ${latestEntry.refNo}` : ""}
-                                        {latestEntry?.notes ? ` • નોંધ: ${latestEntry.notes}` : ""}
-                                      </div>
-                                    );
-                                  })()}
+
+                                <div className="flex items-center gap-2">
+                                  <Link
+                                    href={`/admin/reports?party=${encodeURIComponent(party.customerPhone || party.customerName)}`}
+                                    className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold flex items-center gap-1 shadow-2xs"
+                                  >
+                                    <BarChart3 className="w-3 h-3 text-blue-600" />
+                                    <span>ઓડિટ રજિસ્ટર</span>
+                                  </Link>
+                                  <button
+                                    type="button"
+                                    onClick={() => setViewingParty(party)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold flex items-center gap-1 shadow-2xs"
+                                  >
+                                    <Receipt className="w-3 h-3 text-emerald-600" />
+                                    <span>રસીદ જુઓ</span>
+                                  </button>
                                 </div>
-                              ) : (
-                                <div className="text-slate-600">
-                                  🛡️ અનામત ડિપોઝિટ હાલ સંસ્થા પાસે જમા છે. પ્રસંગ પૂર્ણ થયા બાદ નિયમોનુસાર પરત (રિફંડ) કરવામાં આવશે.
-                                </div>
-                              )}
+                              </div>
                             </div>
                           </div>
-                        </div>
-
-                        {/* Customer Information & Reports Quick Links */}
-                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
-                          <div className="space-y-0.5">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">અરજદાર વિગત</span>
-                            <div className="font-bold text-slate-800">{activeParty.customerName}</div>
-                            {activeParty.customerPhone && (
-                              <div className="text-[11px] font-mono text-slate-600">📞 {activeParty.customerPhone}</div>
-                            )}
-                            {activeParty.customerAddress && (
-                              <div className="text-[11px] text-slate-500">📍 {activeParty.customerAddress}</div>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <Link
-                              href={`/admin/reports?party=${encodeURIComponent(activeParty.customerPhone || activeParty.customerName)}`}
-                              className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold flex items-center gap-1 shadow-2xs"
-                            >
-                              <BarChart3 className="w-3 h-3 text-blue-600" />
-                              <span>ઓડિટ રજિસ્ટર</span>
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={() => setViewingParty(activeParty)}
-                              className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold flex items-center gap-1 shadow-2xs"
-                            >
-                              <Receipt className="w-3 h-3 text-emerald-600" />
-                              <span>રસીદ જુઓ</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-400">
-                      ડાબી બાજુની યાદીમાંથી કોઈપણ એક પાર્ટી પસંદ કરો (Select a party).
+                      કોઈ પાર્ટી મળેલ નથી (No parties found).
                     </div>
                   )}
                 </div>
