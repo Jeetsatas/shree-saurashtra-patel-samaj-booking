@@ -2,6 +2,10 @@
 
 import React, { useState, useEffect } from "react";
 import {
+  clearAdminClientCache,
+  notifyBookingsUpdated,
+} from "@/lib/admin-client-cache";
+import {
   Percent,
   Sparkles,
   Edit2,
@@ -44,6 +48,19 @@ export default function DiscountsAndServicesPage() {
 
   // Delete Discount Confirmation Dialog
   const [deleteConfirmDiscount, setDeleteConfirmDiscount] = useState<any | null>(null);
+
+  // Delete Service Confirmation Dialog
+  const [deleteConfirmService, setDeleteConfirmService] = useState<any | null>(null);
+
+  // Create Service Modal
+  const [showCreateServiceModal, setShowCreateServiceModal] = useState(false);
+  const [createServiceForm, setCreateServiceForm] = useState({
+    name: "",
+    code: "",
+    price: 0,
+    description: "",
+    isActive: true,
+  });
 
   // Edit Service Modal
   const [editingService, setEditingService] = useState<any | null>(null);
@@ -114,6 +131,8 @@ export default function DiscountsAndServicesPage() {
         throw new Error(data.error || "Failed to create discount rule");
       }
       setShowCreateModal(false);
+      clearAdminClientCache();
+      notifyBookingsUpdated();
       setMsg(`New discount "${data.discount?.name}" added successfully.`);
       fetchData();
       setTimeout(() => setMsg(""), 4000);
@@ -141,6 +160,8 @@ export default function DiscountsAndServicesPage() {
         throw new Error(data.error || "Failed to update discount rule");
       }
       setEditingDiscount(null);
+      clearAdminClientCache();
+      notifyBookingsUpdated();
       setMsg("Discount policy updated successfully.");
       fetchData();
       setTimeout(() => setMsg(""), 3500);
@@ -165,7 +186,9 @@ export default function DiscountsAndServicesPage() {
       }
       setDiscounts((prev) => prev.filter((d) => d.id !== deleteConfirmDiscount.id));
       setDeleteConfirmDiscount(null);
-      setMsg("Discount rule removed successfully.");
+      clearAdminClientCache();
+      notifyBookingsUpdated();
+      setMsg("Discount rule removed successfully (ડિસ્કાઉન્ટ કાઢી નાખ્યું).");
       setTimeout(() => setMsg(""), 3500);
     } catch (err: any) {
       alert(err.message || "Failed to delete discount rule");
@@ -184,6 +207,34 @@ export default function DiscountsAndServicesPage() {
     });
   };
 
+  const handleCreateService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setErrMsg("");
+    try {
+      const res = await fetch("/api/services", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(createServiceForm),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to create service");
+      }
+      setShowCreateServiceModal(false);
+      clearAdminClientCache();
+      notifyBookingsUpdated();
+      setMsg(`New service "${data.service?.name}" added successfully.`);
+      fetchData();
+      setTimeout(() => setMsg(""), 4000);
+    } catch (err: any) {
+      setErrMsg(err.message || "Failed to create service");
+      alert(err.message || "Failed to create service");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSaveService = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingService) return;
@@ -196,6 +247,8 @@ export default function DiscountsAndServicesPage() {
       });
       if (res.ok) {
         setEditingService(null);
+        clearAdminClientCache();
+        notifyBookingsUpdated();
         setMsg("Add-on service rate updated successfully.");
         fetchData();
         setTimeout(() => setMsg(""), 3500);
@@ -204,6 +257,30 @@ export default function DiscountsAndServicesPage() {
       alert("Failed to update service");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDeleteService = async () => {
+    if (!deleteConfirmService) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/services?id=${deleteConfirmService.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to delete service");
+      }
+      setServices((prev) => prev.filter((s) => s.id !== deleteConfirmService.id));
+      setDeleteConfirmService(null);
+      clearAdminClientCache();
+      notifyBookingsUpdated();
+      setMsg("Add-on service removed successfully (સેવા કાઢી નાખી).");
+      setTimeout(() => setMsg(""), 3500);
+    } catch (err: any) {
+      alert(err.message || "Failed to delete service");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -327,11 +404,11 @@ export default function DiscountsAndServicesPage() {
                   <>
                     <button
                       onClick={() => setDeleteConfirmDiscount(d)}
-                      className="text-xs font-semibold text-slate-500 hover:text-red-700 hover:bg-red-50 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-red-200 transition flex items-center gap-1"
+                      className="text-xs font-bold text-red-700 hover:text-red-800 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg border border-red-200 transition flex items-center gap-1.5 shadow-sm active:scale-95"
                       title="Delete Rule"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
+                      <span>Delete (કાઢી નાખો)</span>
                     </button>
                     <button
                       onClick={() => handleEditDiscountClick(d)}
@@ -354,16 +431,39 @@ export default function DiscountsAndServicesPage() {
 
       {/* 2. Add-on Services Section */}
       <section className="space-y-4 pt-4">
-        <div className="border-b border-slate-200 pb-2 flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <Sparkles className="w-5 h-5 text-amber-600" />
-            <h2 className="text-lg font-bold text-slate-900">
-              Optional Add-on Services
-            </h2>
+        <div className="border-b border-slate-200 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center space-x-2.5">
+            <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center text-amber-800 shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                Optional Add-on Services (વધારાની સેવાઓ)
+              </h2>
+              <span className="text-xs text-slate-500 font-medium">
+                Does not block facility availability (સુવિધા કેલેન્ડર બ્લોક કરતું નથી)
+              </span>
+            </div>
           </div>
-          <span className="text-xs text-slate-500 font-medium">
-            Does not block facility availability
-          </span>
+
+          {currentUser?.role === "SUPER_ADMIN" && (
+            <button
+              onClick={() => {
+                setCreateServiceForm({
+                  name: "",
+                  code: "",
+                  price: 0,
+                  description: "",
+                  isActive: true,
+                });
+                setShowCreateServiceModal(true);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-xs font-bold rounded-xl shadow-sm transition"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Add Service (નવી સેવા ઉમેરો)</span>
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -416,15 +516,25 @@ export default function DiscountsAndServicesPage() {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex justify-end">
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                 {currentUser?.role === "SUPER_ADMIN" ? (
-                  <button
-                    onClick={() => handleEditServiceClick(s)}
-                    className="text-xs font-bold text-slate-800 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg border border-slate-300 transition flex items-center"
-                  >
-                    <Edit2 className="w-3.5 h-3.5 mr-1" />
-                    Configure Service Charge
-                  </button>
+                  <>
+                    <button
+                      onClick={() => setDeleteConfirmService(s)}
+                      className="text-xs font-bold text-red-700 hover:text-red-800 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg border border-red-200 transition flex items-center gap-1.5 shadow-sm active:scale-95"
+                      title="Delete Service"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete (કાઢી નાખો)</span>
+                    </button>
+                    <button
+                      onClick={() => handleEditServiceClick(s)}
+                      className="text-xs font-bold text-slate-800 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg border border-slate-300 transition flex items-center gap-1.5"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Configure Service Charge</span>
+                    </button>
+                  </>
                 ) : (
                   <span className="text-xs text-slate-400 font-semibold italic">
                     Read-Only Service
@@ -704,21 +814,35 @@ export default function DiscountsAndServicesPage() {
                 </label>
               </div>
 
-              <div className="flex items-center justify-end space-x-2 pt-4 border-t border-slate-200">
+              <div className="flex items-center justify-between pt-4 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => setEditingDiscount(null)}
-                  className="text-xs font-semibold px-4 py-2.5 text-slate-600 hover:bg-slate-100 rounded-xl transition"
+                  onClick={() => {
+                    const target = editingDiscount;
+                    setEditingDiscount(null);
+                    setDeleteConfirmDiscount(target);
+                  }}
+                  className="text-xs font-bold text-red-600 hover:text-red-700 hover:bg-red-50 px-3 py-2 rounded-xl border border-red-200 flex items-center gap-1.5 transition active:scale-95"
                 >
-                  Cancel (રદ કરો)
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Rule (કાઢી નાખો)</span>
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="bg-[#0066cc] hover:bg-[#0055b3] text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow-sm transition disabled:opacity-50"
-                >
-                  {saving ? "Saving..." : "Save Changes (સાચવો)"}
-                </button>
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingDiscount(null)}
+                    className="text-xs font-semibold px-4 py-2.5 text-slate-600 hover:bg-slate-100 rounded-xl transition"
+                  >
+                    Cancel (રદ કરો)
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="bg-[#0066cc] hover:bg-[#0055b3] text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow-sm transition disabled:opacity-50"
+                  >
+                    {saving ? "Saving..." : "Save Changes (સાચવો)"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -867,20 +991,236 @@ export default function DiscountsAndServicesPage() {
                 </label>
               </div>
 
-              <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-200">
+              <div className="flex items-center justify-between pt-3 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => setEditingService(null)}
-                  className="text-xs font-semibold px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg"
+                  onClick={() => {
+                    const target = editingService;
+                    setEditingService(null);
+                    setDeleteConfirmService(target);
+                  }}
+                  className="text-xs font-bold text-red-600 hover:text-red-700 hover:bg-red-50 px-3 py-2 rounded-xl border border-red-200 flex items-center gap-1.5 transition active:scale-95"
                 >
-                  Cancel
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Service (કાઢી નાખો)</span>
+                </button>
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingService(null)}
+                    className="text-xs font-semibold px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="bg-red-800 hover:bg-red-700 text-white text-xs font-bold px-5 py-2.5 rounded-lg shadow transition"
+                  >
+                    {saving ? "Saving..." : "Save Service"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE Service Confirmation Dialog */}
+      {deleteConfirmService && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden p-6 space-y-4">
+            <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+
+            <div className="text-center space-y-1">
+              <h3 className="text-base font-bold text-slate-900">
+                Delete Add-on Service?
+              </h3>
+              <p className="text-xs text-slate-500">
+                શું તમે આ વધારાની સેવા ખરેખર કાઢી નાખવા માંગો છો?
+              </p>
+            </div>
+
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-center">
+              <p className="text-xs font-bold text-slate-900">
+                {deleteConfirmService.name}
+              </p>
+              <p className="text-sm font-extrabold text-amber-800 mt-0.5">
+                ₹{deleteConfirmService.price?.toLocaleString("en-IN")} per booking
+              </p>
+              <p className="text-[10px] text-slate-500 font-mono mt-1">
+                Code: {deleteConfirmService.code}
+              </p>
+            </div>
+
+            <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+              Note: Existing booking slips will keep their applied service charges for historical audit records.
+            </p>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmService(null)}
+                disabled={deleting}
+                className="w-full text-xs font-bold py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm transition"
+              >
+                Keep (રાખો)
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteService}
+                disabled={deleting}
+                className="w-full text-xs font-bold py-2.5 px-3 bg-red-700 hover:bg-red-800 text-white rounded-xl shadow-sm transition disabled:opacity-50"
+              >
+                {deleting ? "Deleting..." : "Delete (કાઢી નાખો)"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE Service Modal */}
+      {showCreateServiceModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="bg-slate-900 text-white p-5 flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <div className="w-7 h-7 rounded-lg bg-amber-600 flex items-center justify-center text-white">
+                  <Plus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold">Add New Service</h3>
+                  <p className="text-[11px] text-slate-300">નવી વધારાની સેવા ઉમેરો</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowCreateServiceModal(false)}
+                className="text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateService} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Service Name (સેવાનું નામ) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Catering Utensil Cleaning / વાસણ ધોવાની સુવિધા"
+                  value={createServiceForm.name}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const autoCode = `SERVICE_${val.trim().toUpperCase().replace(/[^A-Z0-9]/g, "_").slice(0, 20)}`;
+                    setCreateServiceForm({
+                      ...createServiceForm,
+                      name: val,
+                      code: createServiceForm.code ? createServiceForm.code : autoCode,
+                    });
+                  }}
+                  className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:bg-white focus:border-amber-600 outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Fixed Charge (દર ₹) *
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-400">
+                      ₹
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={createServiceForm.price}
+                      onChange={(e) =>
+                        setCreateServiceForm({
+                          ...createServiceForm,
+                          price: Number(e.target.value),
+                        })
+                      }
+                      className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 pl-7 text-slate-800 font-bold focus:bg-white focus:border-amber-600 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Unique Code (કૉડ) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. SERVICE_SECURITY"
+                    value={createServiceForm.code}
+                    onChange={(e) =>
+                      setCreateServiceForm({
+                        ...createServiceForm,
+                        code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "_"),
+                      })
+                    }
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-slate-800 font-mono font-bold focus:bg-white focus:border-amber-600 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Description (વિગત / નોંધ)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="e.g. Special arrangement for premises cleaning and security staff."
+                  value={createServiceForm.description}
+                  onChange={(e) =>
+                    setCreateServiceForm({
+                      ...createServiceForm,
+                      description: e.target.value,
+                    })
+                  }
+                  className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:bg-white focus:border-amber-600 outline-none"
+                ></textarea>
+              </div>
+
+              <div className="flex items-center space-x-2 pt-1">
+                <input
+                  type="checkbox"
+                  id="createServActive"
+                  checked={createServiceForm.isActive}
+                  onChange={(e) =>
+                    setCreateServiceForm({
+                      ...createServiceForm,
+                      isActive: e.target.checked,
+                    })
+                  }
+                  className="w-4 h-4 text-amber-600 rounded accent-amber-600"
+                />
+                <label htmlFor="createServActive" className="text-xs font-semibold text-slate-700 cursor-pointer">
+                  Make this service selectable during bookings (તરત જ સક્રિય કરો)
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end space-x-2 pt-4 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateServiceModal(false)}
+                  className="text-xs font-semibold px-4 py-2.5 text-slate-600 hover:bg-slate-100 rounded-xl transition"
+                >
+                  Cancel (રદ કરો)
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="bg-red-800 hover:bg-red-700 text-white text-xs font-bold px-5 py-2.5 rounded-lg shadow transition"
+                  className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow-sm transition disabled:opacity-50"
                 >
-                  {saving ? "Saving..." : "Save Service"}
+                  {saving ? "Creating..." : "+ Add Service (ઉમેરો)"}
                 </button>
               </div>
             </form>

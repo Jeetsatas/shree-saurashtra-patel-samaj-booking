@@ -510,11 +510,23 @@ function BookingsManagementContent() {
     // Relax idle background polling: bookings every 45s, static facilities every 2 mins
     const timer = window.setInterval(refreshWhileVisible, 45000);
     const facilitiesTimer = window.setInterval(refreshFacilitiesWhileVisible, 120000);
+    const handleBookingChanged = () => {
+      refreshBookings();
+      refreshFacilities();
+      fetchAdminJson<any>("/api/discounts", { forceRefresh: true }).then((data) => {
+        if (data?.discounts) setDiscounts(data.discounts);
+      }).catch(() => {});
+      fetchAdminJson<any>("/api/services", { forceRefresh: true }).then((data) => {
+        if (data?.services) setServices(data.services);
+      }).catch(() => {});
+    };
+    window.addEventListener("ps_booking_changed", handleBookingChanged);
     window.addEventListener("focus", refreshWhileVisible);
     document.addEventListener("visibilitychange", refreshWhileVisible);
     return () => {
       window.clearInterval(timer);
       window.clearInterval(facilitiesTimer);
+      window.removeEventListener("ps_booking_changed", handleBookingChanged);
       window.removeEventListener("focus", refreshWhileVisible);
       document.removeEventListener("visibilitychange", refreshWhileVisible);
     };
