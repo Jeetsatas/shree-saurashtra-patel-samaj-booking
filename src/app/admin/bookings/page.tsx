@@ -139,8 +139,8 @@ function BookingsManagementContent() {
 
   // Multi-Facility, Multi-Date, Multi-Timing Checkbox States
   const defaultTodayDateStr = new Date().toISOString().split("T")[0];
-  const [selectedDates, setSelectedDates] = useState<string[]>([defaultTodayDateStr]);
-  const [activeDate, setActiveDate] = useState<string>(defaultTodayDateStr);
+  const [selectedDates, setSelectedDates] = useState<string[]>([]);
+  const [activeDate, setActiveDate] = useState<string>("");
   const [dateFacilityMap, setDateFacilityMap] = useState<Record<string, string[]>>({});
   const [dateTimeTimingMap, setDateTimeTimingMap] = useState<Record<string, Record<string, string[]>>>({});
   const [datePlotPurposeMap, setDatePlotPurposeMap] = useState<Record<string, "WEDDING" | "FAMILY">>({});
@@ -365,18 +365,25 @@ function BookingsManagementContent() {
     setDateGroundHallSubOptionMap({});
     setDateDormSubOptionMap({});
     setDateMultipurposeSubOptionMap({});
-    const dStr = dateParam || new Date().toISOString().split("T")[0];
-    setSelectedDates([dStr]);
-    setActiveDate(dStr);
-    setFormData({
-      ...initialBookingFormData,
-      startDate: dStr,
-      endDate: dStr,
-    });
-    if (facParam) {
-      setDateFacilityMap({ [dStr]: [facParam] });
-      setDateTimeTimingMap({ [dStr]: { [facParam]: [WHOLE_DAY_SLOT_LABEL] } });
+    if (dateParam) {
+      setSelectedDates([dateParam]);
+      setActiveDate(dateParam);
+      setFormData({
+        ...initialBookingFormData,
+        startDate: dateParam,
+        endDate: dateParam,
+      });
+      if (facParam) {
+        setDateFacilityMap({ [dateParam]: [facParam] });
+        setDateTimeTimingMap({ [dateParam]: { [facParam]: [WHOLE_DAY_SLOT_LABEL] } });
+      } else {
+        setDateFacilityMap({});
+        setDateTimeTimingMap({});
+      }
     } else {
+      setSelectedDates([]);
+      setActiveDate("");
+      setFormData(initialBookingFormData);
       setDateFacilityMap({});
       setDateTimeTimingMap({});
     }
@@ -390,6 +397,10 @@ function BookingsManagementContent() {
     setDateGroundHallSubOptionMap({});
     setDateDormSubOptionMap({});
     setDateMultipurposeSubOptionMap({});
+    setSelectedDates([]);
+    setActiveDate("");
+    setDateFacilityMap({});
+    setDateTimeTimingMap({});
     setFormData(initialBookingFormData);
     if (typeof window !== "undefined" && window.location.search.includes("new=true")) {
       const url = new URL(window.location.href);
@@ -889,17 +900,17 @@ function BookingsManagementContent() {
   const goToCalToday = () => {
     const now = new Date();
     setCalViewDate(now);
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    setActiveDate(todayStr);
-    if (dateSelectionMode === "SINGLE") {
-      setSelectedDates([todayStr]);
-    }
   };
 
   const handleCalendarDayClick = (dateStr: string) => {
-    setActiveDate(dateStr);
     if (dateSelectionMode === "SINGLE") {
-      setSelectedDates([dateStr]);
+      if (selectedDates.includes(dateStr)) {
+        setSelectedDates([]);
+        setActiveDate("");
+      } else {
+        setSelectedDates([dateStr]);
+        setActiveDate(dateStr);
+      }
     } else {
       toggleDate(dateStr);
     }
@@ -4345,8 +4356,12 @@ function BookingsManagementContent() {
                           type="button"
                           onClick={() => {
                             const tStr = new Date().toISOString().split("T")[0];
-                            if (dateSelectionMode === "SINGLE") setSelectedDates([tStr]);
-                            else addDate(tStr);
+                            if (dateSelectionMode === "SINGLE") {
+                              setSelectedDates([tStr]);
+                              setActiveDate(tStr);
+                            } else {
+                              addDate(tStr);
+                            }
                           }}
                           className="px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-900 shadow-2xs active:scale-95 transition-all cursor-pointer"
                         >
@@ -4376,7 +4391,10 @@ function BookingsManagementContent() {
                         {selectedDates.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => setSelectedDates([])}
+                            onClick={() => {
+                              setSelectedDates([]);
+                              setActiveDate("");
+                            }}
                             className="px-2.5 py-1 rounded-xl bg-slate-200/90 text-slate-700 hover:bg-slate-300/90 shadow-2xs active:scale-95 transition-all cursor-pointer ml-auto"
                           >
                             સાફ
@@ -4674,7 +4692,7 @@ function BookingsManagementContent() {
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-1">
                         <span className="text-xs font-black text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
                           <Calendar className="w-4 h-4 text-red-800" />
-                          ૨. તારીખ મુજબ સુવિધાઓ અને સમય પસંદ કરો ({selectedDates.length === 1 ? formatDateGuShort(selectedDates[0]) : `${selectedDates.length} દિવસ`})
+                          ૨. તારીખ મુજબ સુવિધાઓ અને સમય પસંદ કરો ({selectedDates.length === 0 ? "તારીખ પસંદ કરો" : selectedDates.length === 1 ? formatDateGuShort(selectedDates[0]) : `${selectedDates.length} દિવસ`})
                         </span>
                         {dateCopySuccess && (
                           <span className="text-xs font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full flex items-center gap-1 animate-in fade-in">
