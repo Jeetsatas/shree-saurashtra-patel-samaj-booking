@@ -2643,9 +2643,9 @@ function BookingsManagementContent() {
                 {/* ============================================================== */}
                 <div className="lg:col-span-7 lg:sticky lg:top-4">
                   {activeParty ? (
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden space-y-0 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto scrollbar-thin">
+                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col lg:h-[calc(100vh-140px)] lg:max-h-[calc(100vh-140px)]">
                       {/* 1. TOP HEADER: Booking Slips, Status & Quick Action Buttons */}
-                      <div className="bg-slate-50/95 px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                      <div className="bg-slate-50/95 px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0 sticky top-0 z-10 shadow-2xs">
                         <div className="flex items-center gap-2 flex-wrap">
                           {isSuperAdmin && (
                             <input
@@ -2727,6 +2727,8 @@ function BookingsManagementContent() {
                         </div>
                       </div>
 
+                      {/* Scrollable Party Dossier Body */}
+                      <div className="flex-1 overflow-y-auto scrollbar-thin">
                       {/* 2. PARTY PROFILE SECTION */}
                       <div className="p-4 sm:px-5 bg-white border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
                         <div>
@@ -2918,6 +2920,7 @@ function BookingsManagementContent() {
                             </span>
                           </div>
                         </div>
+                      </div>
                       </div>
                     </div>
                   ) : (

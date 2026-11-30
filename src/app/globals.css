@@ -33,6 +33,31 @@ body {
   scrollbar-width: none;  /* Firefox */
 }
 
+/* Thin visible custom scrollbar for Party lists & Dossier */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 #f8fafc;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
 /* Safe area bottom padding for iPhone X/11/12/13/14/15/16 */
 .pb-safe {
   padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
