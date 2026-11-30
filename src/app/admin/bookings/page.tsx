@@ -30,6 +30,7 @@ import {
   DORMITORY_SUB_OPTIONS,
   AC_ROOMS_RATES,
   getFacilityCapacityText,
+  getFacilitySubOptions,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -1156,21 +1157,23 @@ function BookingsManagementContent() {
         let currentSubOption: string | undefined = undefined;
         let subOptionLabelGu = "";
 
+        const facSubOpts = getFacilitySubOptions(fac);
+
         if (fac.code === "PLOT-OUTSIDE") {
           currentSubOption = facFn; // WEDDING, FAMILY, BESNU, OTHER
-          const matchOpt = PARTY_PLOT_SUB_OPTIONS.find((o) => o.id === facFn);
+          const matchOpt = facSubOpts.find((o) => o.id === facFn);
           subOptionLabelGu = matchOpt?.gujarati || facFnLabel;
         } else if (fac.code === "HALL-GROUND-FLOOR") {
           currentSubOption = getDateGroundHallSubOption(dateStr);
-          const matchOpt = GROUND_FLOOR_HALL_SUB_OPTIONS.find((o) => o.id === currentSubOption);
+          const matchOpt = facSubOpts.find((o) => o.id === currentSubOption);
           subOptionLabelGu = matchOpt?.gujarati || (getDateGroundHallAc(dateStr) === "AC" ? "AC હોલ" : "Non-AC હોલ");
         } else if (fac.code === "HALL-MULTIPURPOSE") {
           currentSubOption = getDateMultipurposeSubOption(dateStr);
-          const matchOpt = MULTIPURPOSE_HALL_SUB_OPTIONS.find((o) => o.id === currentSubOption);
+          const matchOpt = facSubOpts.find((o) => o.id === currentSubOption);
           subOptionLabelGu = matchOpt?.gujarati || "મલ્ટીપર્પઝ હોલ";
         } else if (fac.code?.startsWith("DORM")) {
           currentSubOption = getDateDormSubOption(dateStr, fac.id);
-          const matchOpt = DORMITORY_SUB_OPTIONS.find((o) => o.id === currentSubOption);
+          const matchOpt = facSubOpts.find((o) => o.id === currentSubOption);
           subOptionLabelGu = matchOpt?.gujarati || "ડોર્મિટરી";
         }
 
@@ -1246,7 +1249,7 @@ function BookingsManagementContent() {
           const hallAcOpt = isGround ? getDateGroundHallAc(dateStr) : undefined;
           let displayName = fac.name;
           if (isGround) {
-            const matchOpt = GROUND_FLOOR_HALL_SUB_OPTIONS.find((o) => o.id === currentSubOption);
+            const matchOpt = facSubOpts.find((o) => o.id === currentSubOption);
             displayName = matchOpt ? `${fac.name} (${matchOpt.gujarati.split(" (")[0]})` : `${fac.name} (${hallAcOpt === "AC" ? "AC" : "Non-AC"})`;
           } else if (fac.code?.startsWith("DORM") && currentSubOption === "JAAN_UTARO_4HR") {
             displayName = `${fac.name} (જાન ઉતારો ૪ કલાક)`;
@@ -3942,31 +3945,37 @@ function BookingsManagementContent() {
 
                     <div>
                       <label className="block text-[10px] font-bold text-slate-700 mb-1">
-                        સત્તાવાર ઉપયોગ / પેટા-સુવિધા પ્રકાર (૭ વિકલ્પો):
+                        સત્તાવાર ઉપયોગ / પેટા-સુવિધા પ્રકાર:
                       </label>
-                      <select
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          const opt = GROUND_FLOOR_HALL_SUB_OPTIONS.find((o) => o.id === val);
-                          if (opt) {
-                            const isNonAc = val === "DINING_FRONT_NON_AC" || val === "BESNU_FRONT_NON_AC";
-                            setEditFormData({
-                              ...editFormData,
-                              groundHallOption: isNonAc ? "NON_AC" : "AC",
-                              eventType: opt.gujarati,
-                              notes: editFormData.notes ? `${editFormData.notes} [${opt.gujarati}]` : `[${opt.gujarati}]`,
-                            });
-                          }
-                        }}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs shadow-2xs bg-white"
-                      >
-                        <option value="">-- સત્તાવાર વિકલ્પ પસંદ કરો --</option>
-                        {GROUND_FLOOR_HALL_SUB_OPTIONS.map((opt) => (
-                          <option key={opt.id} value={opt.id}>
-                            {opt.gujarati} — ₹{opt.samajRate.toLocaleString("en-IN")} / ₹{opt.nonSamajRate.toLocaleString("en-IN")}
-                          </option>
-                        ))}
-                      </select>
+                      {(() => {
+                        const groundFac = facilities.find((f) => f.id === editingBooking?.facilityId || f.code === "HALL-GROUND-FLOOR");
+                        const groundSubOpts = getFacilitySubOptions(groundFac);
+                        return (
+                          <select
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              const opt = groundSubOpts.find((o) => o.id === val);
+                              if (opt) {
+                                const isNonAc = val === "DINING_FRONT_NON_AC" || val === "BESNU_FRONT_NON_AC";
+                                setEditFormData({
+                                  ...editFormData,
+                                  groundHallOption: isNonAc ? "NON_AC" : "AC",
+                                  eventType: opt.gujarati,
+                                  notes: editFormData.notes ? `${editFormData.notes} [${opt.gujarati}]` : `[${opt.gujarati}]`,
+                                });
+                              }
+                            }}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs shadow-2xs bg-white"
+                          >
+                            <option value="">-- સત્તાવાર વિકલ્પ પસંદ કરો --</option>
+                            {groundSubOpts.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.gujarati} — ₹{opt.samajRate.toLocaleString("en-IN")} / ₹{opt.nonSamajRate.toLocaleString("en-IN")}
+                              </option>
+                            ))}
+                          </select>
+                        );
+                      })()}
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-xs pt-1">
@@ -4866,7 +4875,7 @@ function BookingsManagementContent() {
                                                   </span>
                                                 </div>
                                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
-                                                  {PARTY_PLOT_SUB_OPTIONS.map((fOpt) => {
+                                                  {getFacilitySubOptions(fac).map((fOpt) => {
                                                     const isSel = currentFn === fOpt.id;
                                                     const optPrice = applicantCategory === "NON_SAMAJ" ? fOpt.nonSamajRate : fOpt.samajRate;
                                                     return (
@@ -4969,11 +4978,11 @@ function BookingsManagementContent() {
                                                       ગ્રાઉન્ડ ફ્લોર હોલ ઉપયોગ વિકલ્પ (સત્તાવાર ભાવ):
                                                     </span>
                                                     <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-900 border border-blue-200">
-                                                      {GROUND_FLOOR_HALL_SUB_OPTIONS.find((o) => o.id === currentSubOpt)?.gujarati.split(" (")[0] || "લગ્ન આખો દિવસ"}
+                                                      {getFacilitySubOptions(fac).find((o) => o.id === currentSubOpt)?.gujarati.split(" (")[0] || "લગ્ન આખો દિવસ"}
                                                     </span>
                                                   </div>
                                                   <div className="grid grid-cols-1 gap-1.5 text-xs">
-                                                    {GROUND_FLOOR_HALL_SUB_OPTIONS.map((opt) => {
+                                                    {getFacilitySubOptions(fac).map((opt) => {
                                                       const isSel = currentSubOpt === opt.id;
                                                       const optPrice = applicantCategory === "NON_SAMAJ" ? opt.nonSamajRate : opt.samajRate;
                                                       return (
@@ -5018,11 +5027,11 @@ function BookingsManagementContent() {
                                                       મલ્ટીપર્પઝ હોલ ઉપયોગ વિકલ્પ (સત્તાવાર ભાવ):
                                                     </span>
                                                     <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                                                      {MULTIPURPOSE_HALL_SUB_OPTIONS.find((o) => o.id === currentSubOpt)?.gujarati.split(" (")[0] || "આખો દિવસ"}
+                                                      {getFacilitySubOptions(fac).find((o) => o.id === currentSubOpt)?.gujarati.split(" (")[0] || "આખો દિવસ"}
                                                     </span>
                                                   </div>
                                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
-                                                    {MULTIPURPOSE_HALL_SUB_OPTIONS.map((opt) => {
+                                                    {getFacilitySubOptions(fac).map((opt) => {
                                                       const isSel = currentSubOpt === opt.id;
                                                       const optPrice = applicantCategory === "NON_SAMAJ" ? opt.nonSamajRate : opt.samajRate;
                                                       return (
@@ -5113,7 +5122,7 @@ function BookingsManagementContent() {
                                                     <span>ઉપયોગ વિકલ્પ:</span>
                                                   </div>
                                                   <div className="grid grid-cols-2 gap-1 text-xs">
-                                                    {DORMITORY_SUB_OPTIONS.map((dOpt) => {
+                                                    {getFacilitySubOptions(fac).map((dOpt) => {
                                                       const isSel = dormSubOpt === dOpt.id;
                                                       const optPrice = getStandardFacilityRate(fac, WHOLE_DAY_SLOT_LABEL, undefined, applicantCategory, dOpt.id);
                                                       return (

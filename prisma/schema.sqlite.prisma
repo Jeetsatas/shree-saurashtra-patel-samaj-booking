@@ -41,6 +41,7 @@ model Facility {
   isRateConfigured Boolean      @default(false)
   bookingDuration  String?      // e.g. "Whole Day — 6:00 AM to 12:00 Midnight"
   availableSlots   String?      // JSON array of configurable time slots
+  subOptions       String?      // JSON array of configurable sub-facilities / categories / tariff options
   bookingUnit      String?      @default("ENTIRE_FACILITY") // ENTIRE_FACILITY | PER_BED | PER_ROOM
   isActive         Boolean      @default(true)
   order            Int          @default(0)

@@ -16,8 +16,10 @@ import {
   Image as ImageIcon,
   Calendar,
   Filter,
+  Trash2,
 } from "lucide-react";
-import { getFacilityCapacityText } from "@/lib/slotUtils";
+import { getFacilityCapacityText, getFacilitySubOptions, RateItemOption } from "@/lib/slotUtils";
+import { clearAdminClientCache, notifyBookingsUpdated } from "@/lib/admin-client-cache";
 
 export default function FacilitiesManagementPage() {
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -29,7 +31,28 @@ export default function FacilitiesManagementPage() {
   // Edit / Add Modal
   const [showModal, setShowModal] = useState(false);
   const [editingFacility, setEditingFacility] = useState<any | null>(null);
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    name: string;
+    code: string;
+    type: string;
+    resourceGroup: string;
+    capacity: number;
+    floor: string;
+    description: string;
+    amenities: string;
+    photos: string;
+    baseRent: number;
+    weddingRent: number;
+    familyRent: number;
+    cautionDeposit: number;
+    cleaningCharge: number;
+    isRateConfigured: boolean;
+    bookingDuration: string;
+    availableSlots: string;
+    subOptions: RateItemOption[];
+    bookingUnit: string;
+    isActive: boolean;
+  }>({
     name: "",
     code: "",
     type: "HALL",
@@ -47,6 +70,7 @@ export default function FacilitiesManagementPage() {
     isRateConfigured: false,
     bookingDuration: "Full Day",
     availableSlots: "",
+    subOptions: [],
     bookingUnit: "ENTIRE_FACILITY",
     isActive: true,
   });
@@ -102,6 +126,7 @@ export default function FacilitiesManagementPage() {
       isRateConfigured: false,
       bookingDuration: "Full Day / Slot Basis",
       availableSlots: "",
+      subOptions: [],
       bookingUnit: "ENTIRE_FACILITY",
       isActive: true,
     });
@@ -110,6 +135,7 @@ export default function FacilitiesManagementPage() {
 
   const handleOpenEdit = (f: any) => {
     setEditingFacility(f);
+    const subOpts = getFacilitySubOptions(f);
     setFormData({
       name: f.name,
       code: f.code,
@@ -128,10 +154,54 @@ export default function FacilitiesManagementPage() {
       isRateConfigured: f.isRateConfigured ?? (f.baseRent > 0 || f.weddingRent > 0 || f.familyRent > 0),
       bookingDuration: f.bookingDuration || "",
       availableSlots: f.availableSlots || "",
+      subOptions: subOpts,
       bookingUnit: f.bookingUnit || "ENTIRE_FACILITY",
       isActive: f.isActive,
     });
     setShowModal(true);
+  };
+
+  const handleAddSubOption = () => {
+    const nextIdx = (formData.subOptions?.length || 0) + 1;
+    const newOpt: RateItemOption = {
+      id: `OPTION_${nextIdx}`,
+      gujarati: "",
+      label: "",
+      samajRate: 0,
+      nonSamajRate: 0,
+      description: "",
+    };
+    setFormData({
+      ...formData,
+      subOptions: [...(formData.subOptions || []), newOpt],
+    });
+  };
+
+  const handleUpdateSubOption = (idx: number, field: keyof RateItemOption, value: any) => {
+    const updated = [...(formData.subOptions || [])];
+    const current = { ...updated[idx], [field]: value };
+
+    // Auto-calculate nonSamajRate if samajRate is changed
+    if (field === "samajRate") {
+      const num = Number(value) || 0;
+      current.samajRate = num;
+      current.nonSamajRate = Math.round(num * 1.2);
+    } else if (field === "nonSamajRate") {
+      current.nonSamajRate = Number(value) || 0;
+    }
+
+    if (field === "gujarati" && !current.label) {
+      current.label = value;
+    }
+
+    updated[idx] = current;
+    setFormData({ ...formData, subOptions: updated });
+  };
+
+  const handleRemoveSubOption = (idx: number) => {
+    const updated = [...(formData.subOptions || [])];
+    updated.splice(idx, 1);
+    setFormData({ ...formData, subOptions: updated });
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -139,14 +209,21 @@ export default function FacilitiesManagementPage() {
     setSaving(true);
 
     try {
+      const payload = {
+        ...formData,
+        subOptions: JSON.stringify(formData.subOptions || []),
+      };
+
       if (editingFacility) {
         // Update
         const res = await fetch("/api/facilities", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: editingFacility.id, ...formData }),
+          body: JSON.stringify({ id: editingFacility.id, ...payload }),
         });
         if (res.ok) {
+          clearAdminClientCache();
+          notifyBookingsUpdated();
           setShowModal(false);
           fetchData();
         }
@@ -155,9 +232,11 @@ export default function FacilitiesManagementPage() {
         const res = await fetch("/api/facilities", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(formData),
+          body: JSON.stringify(payload),
         });
         if (res.ok) {
+          clearAdminClientCache();
+          notifyBookingsUpdated();
           setShowModal(false);
           fetchData();
         }
@@ -306,99 +385,62 @@ export default function FacilitiesManagementPage() {
                     </span>
                   </div>
 
-                  {fac.code === "PLOT-OUTSIDE" || fac.type === "PLOT" ? (
-                    <div className="space-y-1 pt-1 border-t border-slate-200/60 text-xs">
-                      <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
-                        📋 સત્તાવાર દર પત્રક (Samaj vs Non-Samaj +20%):
-                      </span>
+                  {(() => {
+                    const subOpts = getFacilitySubOptions(fac);
+                    if (subOpts.length > 0) {
+                      return (
+                        <div className="space-y-1 pt-1 border-t border-slate-200/60 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
+                              📋 {subOpts.length} સત્તાવાર પેટા-સુવિધાઓ (Samaj / Non-Samaj):
+                            </span>
+                            {isSuperAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(fac)}
+                                className="text-[10px] text-blue-700 hover:text-blue-900 font-bold underline cursor-pointer"
+                              >
+                                + ઉમેરો / સુધારો
+                              </button>
+                            )}
+                          </div>
+                          <div className="space-y-1 max-h-[145px] overflow-y-auto pr-0.5">
+                            {subOpts.map((opt) => (
+                              <div key={opt.id} className="flex justify-between items-center text-[11px] py-0.5 border-b border-slate-100 last:border-b-0">
+                                <span className="text-slate-700 truncate max-w-[190px]" title={opt.gujarati || opt.label}>
+                                  {opt.gujarati || opt.label}:
+                                </span>
+                                <span className="font-extrabold text-slate-900 shrink-0 font-mono text-[11px]">
+                                  ₹{opt.samajRate.toLocaleString("en-IN")}{" "}
+                                  <span className="text-[10px] text-slate-500 font-normal">
+                                    / ₹{(opt.nonSamajRate || Math.round(opt.samajRate * 1.2)).toLocaleString("en-IN")}
+                                  </span>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
                       <div className="flex justify-between items-center">
-                        <span className="text-slate-600">💍 લગ્ન (Wedding):</span>
-                        <span className="font-extrabold text-slate-900">₹51,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹61,200</span></span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">🎉 પરિવાર (Family):</span>
-                        <span className="font-extrabold text-slate-900">₹21,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹25,200</span></span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">🙏 બેસણું (Besnu):</span>
-                        <span className="font-extrabold text-emerald-800">₹11,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹13,200</span></span>
-                      </div>
-                    </div>
-                  ) : fac.code === "HALL-GROUND-FLOOR" ? (
-                    <div className="space-y-1 pt-1 border-t border-slate-200/60 text-xs">
-                      <span className="text-[10px] font-bold text-blue-900 uppercase tracking-wider block">
-                        📋 ૭ સત્તાવાર પેટા-સુવિધાઓ (Samaj / Non-Samaj):
-                      </span>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">💍 લગ્ન આખો દિવસ:</span>
-                        <span className="font-extrabold text-slate-900">₹1,50,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹1.80L</span></span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">☀️ સવાર / 🌙 બપોર સ્લોટ:</span>
-                        <span className="font-extrabold text-slate-900">₹1,00,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹1.20L</span></span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">🚗 જાન ઉતારો ૪ કલાક:</span>
-                        <span className="font-extrabold text-emerald-800">₹11,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹13,200</span></span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">🍽️ જમણવાર નોન એસી:</span>
-                        <span className="font-extrabold text-slate-900">₹25,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹30,000</span></span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">🙏 બેસણું (એસી/નોન એસી):</span>
-                        <span className="font-extrabold text-slate-900">₹25k / ₹15k <span className="text-[10px] text-slate-500 font-normal">/ ₹30k/₹18k</span></span>
-                      </div>
-                    </div>
-                  ) : fac.code === "HALL-MULTIPURPOSE" ? (
-                    <div className="space-y-1 pt-1 border-t border-slate-200/60 text-xs">
-                      <span className="text-[10px] font-bold text-purple-900 uppercase tracking-wider block">
-                        📋 સત્તાવાર સ્લોટ દર (Samaj / Non-Samaj):
-                      </span>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">🏛️ આખો દિવસ રસોડા સાથે:</span>
-                        <span className="font-extrabold text-slate-900">₹31,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹37,200</span></span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">☀️ સવાર / 🌙 બપોર સ્લોટ:</span>
-                        <span className="font-extrabold text-slate-900">₹21,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹25,200</span></span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">🙏 બેસણું (ડેકોરેશન સાથે):</span>
-                        <span className="font-extrabold text-purple-800">₹21,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹25,200</span></span>
-                      </div>
-                    </div>
-                  ) : fac.code?.startsWith("DORM") ? (
-                    <div className="space-y-1 pt-1 border-t border-slate-200/60 text-xs">
-                      <span className="text-[10px] font-bold text-indigo-900 uppercase tracking-wider block">
-                        📋 સત્તાવાર દર (Samaj / Non-Samaj):
-                      </span>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">🧳 મહેમાનોનો ઉતારો:</span>
-                        <span className="font-extrabold text-slate-900">₹{fac.baseRent?.toLocaleString("en-IN")} <span className="text-[10px] text-slate-500 font-normal">/ ₹{Math.round(fac.baseRent * 1.2).toLocaleString("en-IN")}</span></span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-600">🚗 જાન ઉતારો (૪ કલાક):</span>
-                        <span className="font-extrabold text-emerald-800">₹11,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹13,200</span></span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500">Tariff:</span>
-                      {hasRate ? (
-                        <span className="font-extrabold text-slate-900">
-                          ₹{fac.baseRent.toLocaleString("en-IN")}{" "}
-                          <span className="text-[10px] font-normal text-slate-500">
-                            (સમાજ સિવાય: ₹{Math.round(fac.baseRent * 1.2).toLocaleString("en-IN")})
+                        <span className="text-slate-500">Tariff:</span>
+                        {hasRate ? (
+                          <span className="font-extrabold text-slate-900 font-mono">
+                            ₹{fac.baseRent.toLocaleString("en-IN")}{" "}
+                            <span className="text-[10px] font-normal text-slate-500">
+                              (સમાજ સિવાય: ₹{Math.round(fac.baseRent * 1.2).toLocaleString("en-IN")})
+                            </span>
                           </span>
-                        </span>
-                      ) : (
-                        <span className="text-[11px] font-bold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded">
-                          Rate Not Configured (Contact Admin)
-                        </span>
-                      )}
-                    </div>
-                  )}
+                        ) : (
+                          <span className="text-[11px] font-bold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded">
+                            Rate Not Configured (Contact Admin)
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {fac.bookingDuration && (
                     <div className="flex justify-between items-center pt-1 border-t border-slate-200/60 text-[11px]">
@@ -465,14 +507,14 @@ export default function FacilitiesManagementPage() {
       {/* Edit / Add Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
-            <div className="bg-slate-900 text-white p-5 flex items-center justify-between sticky top-0 z-10">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200">
+            <div className="bg-slate-900 text-white p-5 flex items-center justify-between sticky top-0 z-10 shadow-sm">
               <h3 className="text-base font-bold">
-                {editingFacility ? `Edit: ${editingFacility.name}` : "Add New Facility"}
+                {editingFacility ? `સુવિધા સુધારો: ${editingFacility.name}` : "Add New Facility"}
               </h3>
               <button
                 onClick={() => setShowModal(false)}
-                className="text-slate-400 hover:text-white text-lg font-bold"
+                className="text-slate-400 hover:text-white text-lg font-bold p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer"
               >
                 ✕
               </button>
@@ -621,6 +663,155 @@ export default function FacilitiesManagementPage() {
                   </div>
                 </div>
               )}
+
+              {/* Dynamic Sub-Facilities / Categories / Rate Options Editor */}
+              <div className="bg-gradient-to-br from-slate-50 to-amber-50/50 p-4 rounded-2xl border-2 border-amber-300/80 space-y-3.5 shadow-xs">
+                <div className="flex items-center justify-between flex-wrap gap-2 border-b border-amber-200/80 pb-2.5">
+                  <div className="flex items-center space-x-2">
+                    <span className="p-1.5 rounded-lg bg-amber-600 text-white shadow-2xs">
+                      <Layers className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <h4 className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-1.5">
+                        <span>પેટા-સુવિધાઓ અને દર પત્રક (Sub-Facilities & Pricing)</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-200 text-amber-900 border border-amber-300">
+                          {formData.subOptions?.length || 0} વિકલ્પો
+                        </span>
+                      </h4>
+                      <p className="text-[10px] text-slate-600">
+                        અહીંથી આપ નવી પેટા-સુવિધા/કેટેગરી ઉમેરી શકો છો, તેમજ જૂના ભાવ અને નામો સીધા સુધારી શકો છો.
+                      </p>
+                    </div>
+                  </div>
+
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={handleAddSubOption}
+                      className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 active:scale-95 text-white font-black text-xs shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                      <span>+ નવી પેટા-સુવિધા ઉમેરો</span>
+                    </button>
+                  )}
+                </div>
+
+                {(!formData.subOptions || formData.subOptions.length === 0) ? (
+                  <div className="text-center py-4 bg-white/80 rounded-xl border border-dashed border-amber-200 text-slate-500 text-xs">
+                    હજુ કોઈ પેટા-સુવિધા નોંધાયેલ નથી. ઉપરના <strong>&quot;+ નવી પેટા-સુવિધા ઉમેરો&quot;</strong> બટન પર ક્લિક કરીને વિકલ્પો ઉમેરો.
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+                    {formData.subOptions.map((opt, idx) => (
+                      <div
+                        key={idx}
+                        className="bg-white p-3 sm:p-3.5 rounded-xl border border-amber-200 shadow-2xs space-y-2.5 transition hover:border-amber-400"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-black uppercase text-amber-900 bg-amber-100 px-2 py-0.5 rounded border border-amber-200">
+                            વિકલ્પ #{idx + 1}
+                          </span>
+                          {isSuperAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSubOption(idx)}
+                              className="text-slate-400 hover:text-rose-600 p-1 rounded-md hover:bg-rose-50 transition cursor-pointer"
+                              title="આ વિકલ્પ દૂર કરો (Remove Option)"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
+                              ગુજરાતી નામ / શીર્ષક (Gujarati Title) *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="દા.ત. લગ્ન માટે આખો દિવસ (ડેકોરેશન અલગ)"
+                              value={opt.gujarati}
+                              onChange={(e) => handleUpdateSubOption(idx, "gujarati", e.target.value)}
+                              className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-900 font-semibold focus:bg-white focus:ring-1 focus:ring-amber-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
+                              English / Alt Label
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Wedding Full Day"
+                              value={opt.label}
+                              onChange={(e) => handleUpdateSubOption(idx, "label", e.target.value)}
+                              className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 focus:bg-white focus:ring-1 focus:ring-amber-500"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-emerald-900 mb-0.5">
+                              સમાજ દર (Samaj Rate ₹) *
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              required
+                              value={opt.samajRate}
+                              onChange={(e) => handleUpdateSubOption(idx, "samajRate", e.target.value)}
+                              className="w-full text-xs bg-emerald-50/60 border border-emerald-300 rounded-lg p-2 text-emerald-950 font-mono font-bold focus:bg-white focus:ring-1 focus:ring-emerald-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-800 mb-0.5">
+                              સમાજ સિવાય દર (Non-Samaj ₹ +20%)
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              value={opt.nonSamajRate || Math.round(opt.samajRate * 1.2)}
+                              onChange={(e) => handleUpdateSubOption(idx, "nonSamajRate", e.target.value)}
+                              className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-900 font-mono font-bold focus:bg-white focus:ring-1 focus:ring-amber-500"
+                            />
+                          </div>
+
+                          <div className="col-span-2 sm:col-span-1">
+                            <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
+                              Option ID / Key
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={opt.id}
+                              onChange={(e) => handleUpdateSubOption(idx, "id", e.target.value.toUpperCase().replace(/\s+/g, "_"))}
+                              className="w-full text-[11px] bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-700 font-mono focus:bg-white"
+                              placeholder="e.g. WEDDING_FULL_DAY"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                            સમય / સુવિધા વિગત (Timing & Facilities Note)
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="દા.ત. સવારના ૬:૦૦ થી રાત્રિના ૧૨:૦૦ સુધી"
+                            value={opt.description || ""}
+                            onChange={(e) => handleUpdateSubOption(idx, "description", e.target.value)}
+                            className="w-full text-[11px] bg-slate-50 border border-slate-200 rounded-lg p-1.5 text-slate-700 focus:bg-white"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

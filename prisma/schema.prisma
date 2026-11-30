@@ -41,6 +41,7 @@ model Facility {
   isRateConfigured Boolean      @default(false)
   bookingDuration  String?
   availableSlots   String?
+  subOptions       String?      // JSON array of configurable sub-facilities / categories / tariff options
   bookingUnit      String?      @default("ENTIRE_FACILITY")
   isActive         Boolean      @default(true)
   order            Int          @default(0)

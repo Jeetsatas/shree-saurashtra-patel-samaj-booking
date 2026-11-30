@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
       isRateConfigured,
       bookingDuration,
       availableSlots,
+      subOptions,
       bookingUnit,
     } = body;
 
@@ -93,6 +94,7 @@ export async function POST(req: NextRequest) {
         isRateConfigured: isRateConfigured ?? (Number(baseRent) > 0 || Number(weddingRent) > 0 || Number(familyRent) > 0),
         bookingDuration: bookingDuration || null,
         availableSlots: availableSlots || null,
+        subOptions: subOptions !== undefined ? (typeof subOptions === "string" ? subOptions : JSON.stringify(subOptions)) : null,
         bookingUnit: bookingUnit || "ENTIRE_FACILITY",
         isActive: true,
       },
@@ -134,6 +136,7 @@ export async function PUT(req: NextRequest) {
       isRateConfigured,
       bookingDuration,
       availableSlots,
+      subOptions,
       bookingUnit,
       isActive,
     } = body;
@@ -164,6 +167,7 @@ export async function PUT(req: NextRequest) {
         ...(isRateConfigured !== undefined && { isRateConfigured }),
         ...(bookingDuration !== undefined && { bookingDuration }),
         ...(availableSlots !== undefined && { availableSlots }),
+        ...(subOptions !== undefined && { subOptions: typeof subOptions === "string" ? subOptions : JSON.stringify(subOptions) }),
         ...(bookingUnit !== undefined && { bookingUnit }),
         ...(isActive !== undefined && { isActive }),
       },

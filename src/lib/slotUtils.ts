@@ -764,11 +764,58 @@ export const AC_ROOMS_RATES: Record<string, { name: string; beds: number; samaj:
 };
 
 /**
+ * Returns dynamic or fallback sub-options configured for any facility.
+ * Allows Super Admin to dynamically edit and add sub-options per facility from UI.
+ */
+export function getFacilitySubOptions(
+  facility: { code?: string | null; subOptions?: string | null | any[] } | null | undefined
+): RateItemOption[] {
+  if (!facility) return [];
+  if (facility.subOptions) {
+    try {
+      const parsed = Array.isArray(facility.subOptions)
+        ? facility.subOptions
+        : typeof facility.subOptions === "string"
+        ? JSON.parse(facility.subOptions)
+        : [];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    } catch (e) {
+      console.error("Error parsing facility subOptions:", e);
+    }
+  }
+
+  // Fallback defaults from code constants
+  const code = facility.code || "";
+  if (code === "PLOT-OUTSIDE") return PARTY_PLOT_SUB_OPTIONS;
+  if (code === "HALL-MULTIPURPOSE") return MULTIPURPOSE_HALL_SUB_OPTIONS;
+  if (code === "HALL-GROUND-FLOOR") return GROUND_FLOOR_HALL_SUB_OPTIONS;
+  if (code === "DORM-42-BEDS") return DORMITORY_SUB_OPTIONS;
+  if (code === "DORM-28-BEDS") {
+    return DORMITORY_SUB_OPTIONS.map((d) =>
+      d.id === "GUEST_STAY" ? { ...d, samajRate: 11000, nonSamajRate: 13200 } : d
+    );
+  }
+  if (code === "ROOM-8BED-UNIT1" || code === "ROOM-8BED-UNIT2") {
+    return [
+      { id: "ROOM_TARIFF", label: "એ સી રૂમ (૮ બેડ)", gujarati: "એ સી રૂમ (૮ બેડ)", samajRate: 3000, nonSamajRate: 3600, description: "૮ બેડ ફેમિલી રૂમ" }
+    ];
+  }
+  if (code === "ROOM-6BED") {
+    return [
+      { id: "ROOM_TARIFF", label: "એ સી રૂમ (૬ બેડ)", gujarati: "એ સી રૂમ (૬ બેડ)", samajRate: 2500, nonSamajRate: 3000, description: "૬ બેડ ફેમિલી રૂમ" }
+    ];
+  }
+  return [];
+}
+
+/**
  * Standard facility rate calculation matching the official Samaj Rate Sheet (શ્રી સૌરાષ્ટ્ર પટેલ સમાજ, નિકોલ - ભાવ).
- * Supports all 5 physical facility groups, 7 Ground Floor sub-options, Dormitory stay types, and 20% Non-Samaj surcharge.
+ * Supports all 5 physical facility groups, dynamic database sub-options, and 20% Non-Samaj surcharge.
  */
 export function getStandardFacilityRate(
-  facility: { code?: string | null; baseRent?: number | null; weddingRent?: number | null; familyRent?: number | null } | null | undefined,
+  facility: { code?: string | null; baseRent?: number | null; weddingRent?: number | null; familyRent?: number | null; subOptions?: string | null | any[] } | null | undefined,
   slot?: string | null,
   eventType?: string | null,
   applicantCategory?: ApplicantCategory | null,
@@ -778,6 +825,16 @@ export function getStandardFacilityRate(
   const code = facility.code || "";
   const isFull = isFullDaySlot(slot);
   const isNonSamaj = applicantCategory === "NON_SAMAJ";
+
+  // Check dynamically configured sub-options first if subOption is specified
+  const dynamicOptions = getFacilitySubOptions(facility);
+  if (dynamicOptions.length > 0 && subOption) {
+    const matched = dynamicOptions.find((o) => o.id === subOption);
+    if (matched) {
+      const base = matched.samajRate;
+      return isNonSamaj ? (matched.nonSamajRate || Math.round(base * 1.2)) : base;
+    }
+  }
 
   let rate = 0;
 
