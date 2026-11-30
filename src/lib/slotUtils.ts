@@ -591,35 +591,264 @@ export function getDepositStatusInfo(status?: string | null) {
 }
 
 /**
- * Standard facility rate calculation matching the Samaj Rate Sheet.
+ * Applicant tariff category: Samaj Member / Trustee (Standard) vs Non-Samaj (+20% surcharge)
+ */
+export type ApplicantCategory = "SAMAJ" | "NON_SAMAJ";
+
+export interface RateItemOption {
+  id: string;
+  label: string;
+  gujarati: string;
+  samajRate: number;
+  nonSamajRate: number;
+  description?: string;
+}
+
+// 1. Outside Party Plot (બહારનો પાર્ટી પ્લોટ - PLOT-OUTSIDE)
+export const PARTY_PLOT_SUB_OPTIONS: RateItemOption[] = [
+  {
+    id: "WEDDING",
+    label: "Wedding (ડેકોરેશન અલગ)",
+    gujarati: "લગ્ન માટે (ડેકોરેશન અલગ)",
+    samajRate: 51000,
+    nonSamajRate: 61200,
+    description: "લગ્ન પ્રસંગ (ડેકોરેશન અલગ)",
+  },
+  {
+    id: "FAMILY",
+    label: "Family Function (ડેકોરેશન અલગ)",
+    gujarati: "પરિવાર ફંક્શન માટે (ડેકોરેશન અલગ)",
+    samajRate: 21000,
+    nonSamajRate: 25200,
+    description: "પારિવારિક પ્રસંગ / સગાઈ વગેરે",
+  },
+  {
+    id: "BESNU",
+    label: "Besnu (ડેકોરેશન અલગ)",
+    gujarati: "બેસણા માટે (ડેકોરેશન અલગ)",
+    samajRate: 11000,
+    nonSamajRate: 13200,
+    description: "શોક સભા / બેસણું (ડેકોરેશન અલગ)",
+  },
+  {
+    id: "OTHER",
+    label: "Other Function (અન્ય પ્રસંગ)",
+    gujarati: "અન્ય પ્રસંગ માટે (ડેકોરેશન અલગ)",
+    samajRate: 21000,
+    nonSamajRate: 25200,
+    description: "અન્ય સામાજિક પ્રસંગ",
+  },
+];
+
+// 2. Multipurpose Hall (મલ્ટીપર્પઝ હોલ - HALL-MULTIPURPOSE)
+export const MULTIPURPOSE_HALL_SUB_OPTIONS: RateItemOption[] = [
+  {
+    id: "WHOLE_DAY",
+    label: "આખો દિવસ રસોડા સાથે (ડેકોરેશન અલગ)",
+    gujarati: "આખો દિવસ રસોડા સાથે (ડેકોરેશન અલગ)",
+    samajRate: 31000,
+    nonSamajRate: 37200,
+    description: "સવાર થી રાત્રિ આખો દિવસ રસોડા સહિત",
+  },
+  {
+    id: "MORNING",
+    label: "સવારે ૬.૦૦ થી બપોરે ૨.૦૦ સુધી (ડેકોરેશન અલગ)",
+    gujarati: "સવારે ૬.૦૦ થી બપોરે ૨.૦૦ સુધી (ડેકોરેશન અલગ)",
+    samajRate: 21000,
+    nonSamajRate: 25200,
+    description: "સવારનો સ્લોટ (૦૬:૦૦ AM થી ૦૨:૦૦ PM)",
+  },
+  {
+    id: "AFTERNOON",
+    label: "બપોરે ૩.૦૦ થી રાત્રે ૧૨.૦૦ સુધી (ડેકોરેશન અલગ)",
+    gujarati: "બપોરે ૩.૦૦ થી રાત્રે ૧૨.૦૦ સુધી (ડેકોરેશન અલગ)",
+    samajRate: 21000,
+    nonSamajRate: 25200,
+    description: "બપોર/સાંજનો સ્લોટ (૦૩:૦૦ PM થી ૧૨:૦૦ Midnight)",
+  },
+  {
+    id: "BESNU_WITH_DECORATION",
+    label: "બેસણા માટે (ડેકોરેશન સાથે)",
+    gujarati: "બેસણા માટે (ડેકોરેશન સાથે)",
+    samajRate: 21000,
+    nonSamajRate: 25200,
+    description: "શોક સભા / પ્રાર્થના સભા (ડેકોરેશન સાથે)",
+  },
+];
+
+// 3. Ground Floor Hall (ગ્રાઉન્ડ ફ્લોર હોલ - HALL-GROUND-FLOOR)
+export const GROUND_FLOOR_HALL_SUB_OPTIONS: RateItemOption[] = [
+  {
+    id: "WEDDING_FULL_DAY",
+    label: "લગ્ન માટે આખો દિવસ (ડેકોરેશન અલગ)",
+    gujarati: "લગ્ન માટે આખો દિવસ (ડેકોરેશન અલગ)",
+    samajRate: 150000,
+    nonSamajRate: 180000,
+    description: "લગ્ન માટે આખો દિવસ સંપૂર્ણ સુવિધા સાથે",
+  },
+  {
+    id: "SLOT_MORNING",
+    label: "સવારે ૬.૦૦ થી બપોરે ૨.૦૦ સુધી (ડેકોરેશન અલગ)",
+    gujarati: "સવારે ૬.૦૦ થી બપોરે ૨.૦૦ સુધી (ડેકોરેશન અલગ)",
+    samajRate: 100000,
+    nonSamajRate: 120000,
+    description: "સવારનો સ્લોટ (૬:૦૦ AM થી ૨:૦૦ PM)",
+  },
+  {
+    id: "SLOT_AFTERNOON",
+    label: "બપોરે ૩.૦૦ થી રાત્રે ૧૨.૦૦ સુધી (ડેકોરેશન અલગ)",
+    gujarati: "બપોરે ૩.૦૦ થી રાત્રે ૧૨.૦૦ સુધી (ડેકોરેશન અલગ)",
+    samajRate: 100000,
+    nonSamajRate: 120000,
+    description: "બપોર/રાત્રિનો સ્લોટ (૩:૦૦ PM થી ૧૨:૦૦ Midnight)",
+  },
+  {
+    id: "JAAN_UTARO_4HR",
+    label: "જાનના ઉતારા માટે ૪.૦૦ કલાક ગાદલા ખુરશી સાથે",
+    gujarati: "જાનના ઉતારા માટે ૪.૦૦ કલાક ગાદલા ખુરશી સાથે",
+    samajRate: 11000,
+    nonSamajRate: 13200,
+    description: "૪ કલાક ઉતારો ગાદલા અને ખુરશી સહિત",
+  },
+  {
+    id: "DINING_FRONT_NON_AC",
+    label: "હોલ આગળનો ભાગ નોન એસી (ફક્ત જમણવાર માટે) (ડેકોરેશન અલગ)",
+    gujarati: "હોલ આગળનો ભાગ નોન એસી (ફક્ત જમણવાર માટે) (ડેકોરેશન અલગ)",
+    samajRate: 25000,
+    nonSamajRate: 30000,
+    description: "ફક્ત જમણવાર હેતુ માટે આગળનો નોન એસી ભાગ",
+  },
+  {
+    id: "BESNU_AC_INSIDE",
+    label: "એસી હોલ (અંદરનો ભાગ) બેસણા માટે (ડેકોરેશન અલગ)",
+    gujarati: "એસી હોલ (અંદરનો ભાગ) બેસણા માટે (ડેકોરેશન અલગ)",
+    samajRate: 25000,
+    nonSamajRate: 30000,
+    description: "એસી હોલ અંદરનો ભાગ શોક સભા / બેસણા માટે",
+  },
+  {
+    id: "BESNU_FRONT_NON_AC",
+    label: "હોલ આગળનો ભાગ નોન એસી બેસણા માટે (ડેકોરેશન અલગ)",
+    gujarati: "હોલ આગળનો ભાગ નોન એસી બેસણા માટે (ડેકોરેશન અલગ)",
+    samajRate: 15000,
+    nonSamajRate: 18000,
+    description: "આગળનો નોન એસી ભાગ બેસણા માટે",
+  },
+];
+
+// 4. Dormitories (ડોર્મેટ્રી - ૪૨ બેડ અને ૨૮ બેડ)
+export const DORMITORY_SUB_OPTIONS: RateItemOption[] = [
+  {
+    id: "GUEST_STAY",
+    label: "મહેમાનોના ઉતારા માટે (Guest Stay)",
+    gujarati: "મહેમાનોના ઉતારા માટે",
+    samajRate: 16000, // 42 bed = 16k, 28 bed = 11k
+    nonSamajRate: 19200,
+    description: "મહેમાનોના રાત્રિ રોકાણ હેતુ",
+  },
+  {
+    id: "JAAN_UTARO_4HR",
+    label: "જાનના ઉતારા માટે ૪.૦૦ કલાક (Jaan Utaro 4 Hrs)",
+    gujarati: "જાનના ઉતારા માટે ૪.૦૦ કલાક (ગાદલા ખુરશી સાથે)",
+    samajRate: 11000,
+    nonSamajRate: 13200,
+    description: "૪ કલાક જાન ઉતારો",
+  },
+];
+
+// 5. AC Rooms (એ સી રૂમ)
+export const AC_ROOMS_RATES: Record<string, { name: string; beds: number; samaj: number; nonSamaj: number }> = {
+  "ROOM-8BED-UNIT1": { name: "એ સી રૂમ-૧ (૮ બેડ)", beds: 8, samaj: 3000, nonSamaj: 3600 },
+  "ROOM-6BED": { name: "એ સી રૂમ - ૨ (૬ બેડ)", beds: 6, samaj: 2500, nonSamaj: 3000 },
+  "ROOM-8BED-UNIT2": { name: "એ સી રૂમ- ૩ (૮ બેડ)", beds: 8, samaj: 3000, nonSamaj: 3600 },
+};
+
+/**
+ * Standard facility rate calculation matching the official Samaj Rate Sheet (શ્રી સૌરાષ્ટ્ર પટેલ સમાજ, નિકોલ - ભાવ).
+ * Supports all 5 physical facility groups, 7 Ground Floor sub-options, Dormitory stay types, and 20% Non-Samaj surcharge.
  */
 export function getStandardFacilityRate(
   facility: { code?: string | null; baseRent?: number | null; weddingRent?: number | null; familyRent?: number | null } | null | undefined,
   slot?: string | null,
-  eventType?: string | null
+  eventType?: string | null,
+  applicantCategory?: ApplicantCategory | null,
+  subOption?: string | null
 ): number {
   if (!facility) return 0;
   const code = facility.code || "";
   const isFull = isFullDaySlot(slot);
+  const isNonSamaj = applicantCategory === "NON_SAMAJ";
+
+  let rate = 0;
 
   if (code === "PLOT-OUTSIDE") {
-    const ev = (eventType || "").toLowerCase();
-    const isWed = ev.includes("wedding") || ev.includes("lagna") || ev.includes("reception") || ev.includes("mandap") || ev.includes("wedd");
-    return isWed ? (facility.weddingRent || 51000) : (facility.familyRent || 21000);
+    const ev = (subOption || eventType || "").toLowerCase();
+    if (ev.includes("besnu") || ev.includes("shok") || ev.includes("prarthana")) {
+      rate = 11000;
+    } else if (ev.includes("wedding") || ev.includes("lagna") || ev.includes("reception") || ev.includes("mandap") || ev.includes("wedd")) {
+      rate = facility.weddingRent || 51000;
+    } else {
+      rate = facility.familyRent || 21000;
+    }
+  } else if (code === "HALL-MULTIPURPOSE") {
+    const ev = (subOption || eventType || "").toLowerCase();
+    if (subOption === "BESNU_WITH_DECORATION" || ev.includes("besnu") || ev.includes("shok") || ev.includes("prarthana")) {
+      rate = 21000;
+    } else if (subOption === "MORNING" || (slot && slot.includes("06:00") && slot.includes("14:00"))) {
+      rate = 21000;
+    } else if (subOption === "AFTERNOON" || (slot && slot.includes("15:00") && slot.includes("24:00"))) {
+      rate = 21000;
+    } else if (subOption === "WHOLE_DAY") {
+      rate = 31000;
+    } else {
+      rate = isFull ? 31000 : 21000;
+    }
+  } else if (code === "HALL-GROUND-FLOOR") {
+    if (subOption === "JAAN_UTARO_4HR" || (eventType || "").toLowerCase().includes("jaan")) {
+      rate = 11000;
+    } else if (subOption === "DINING_FRONT_NON_AC" || (eventType || "").toLowerCase().includes("dining") || (eventType || "").toLowerCase().includes("jamanvar")) {
+      rate = 25000;
+    } else if (subOption === "BESNU_AC_INSIDE") {
+      rate = 25000;
+    } else if (subOption === "BESNU_FRONT_NON_AC") {
+      rate = 15000;
+    } else if (subOption === "SLOT_MORNING" || subOption === "SLOT_AFTERNOON") {
+      rate = 100000;
+    } else if (subOption === "WEDDING_FULL_DAY") {
+      rate = 150000;
+    } else {
+      // Automatic fallback by slot or eventType
+      const ev = (eventType || "").toLowerCase();
+      if (ev.includes("besnu")) {
+        rate = 25000;
+      } else {
+        rate = isFull ? 150000 : 100000;
+      }
+    }
+  } else if (code === "DORM-42-BEDS") {
+    if (subOption === "JAAN_UTARO_4HR" || (eventType || "").toLowerCase().includes("jaan")) {
+      rate = 11000;
+    } else {
+      rate = 16000;
+    }
+  } else if (code === "DORM-28-BEDS") {
+    rate = 11000;
+  } else if (code === "ROOM-8BED-UNIT1") {
+    rate = 3000;
+  } else if (code === "ROOM-6BED") {
+    rate = 2500;
+  } else if (code === "ROOM-8BED-UNIT2") {
+    rate = 3000;
+  } else {
+    rate = facility.baseRent || 0;
   }
-  if (code === "HALL-MULTIPURPOSE") {
-    return isFull ? 31000 : 21000;
-  }
-  if (code === "HALL-GROUND-FLOOR") {
-    return isFull ? 150000 : 100000;
-  }
-  if (code === "DORM-42-BEDS") return 16000;
-  if (code === "DORM-28-BEDS") return 11000;
-  if (code === "ROOM-8BED-UNIT1") return 3000;
-  if (code === "ROOM-6BED") return 2500;
-  if (code === "ROOM-8BED-UNIT2") return 3000;
 
-  return facility.baseRent || 0;
+  // 20% tariff surcharge for Non-Samaj applicants across all facilities
+  if (isNonSamaj) {
+    return Math.round(rate * 1.2);
+  }
+
+  return rate;
 }
 
 /**

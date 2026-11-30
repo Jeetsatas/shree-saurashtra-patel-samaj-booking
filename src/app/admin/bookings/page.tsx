@@ -23,6 +23,12 @@ import {
   PartyBookingGroup,
   getCleanPartyName,
   getPartyIndexLetter,
+  ApplicantCategory,
+  PARTY_PLOT_SUB_OPTIONS,
+  MULTIPURPOSE_HALL_SUB_OPTIONS,
+  GROUND_FLOOR_HALL_SUB_OPTIONS,
+  DORMITORY_SUB_OPTIONS,
+  AC_ROOMS_RATES,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -225,6 +231,51 @@ function BookingsManagementContent() {
     }
   };
 
+  // -------------------------------------------------------------
+  // Official Rate Sheet Sub-Facility & Tariff State
+  // -------------------------------------------------------------
+  // 1. Applicant Category: SAMAJ (Trustee / Samaj Member) vs NON_SAMAJ (+20% surcharge)
+  const [applicantCategory, setApplicantCategory] = useState<ApplicantCategory>("SAMAJ");
+
+  // 2. Ground Floor Hall 7-Option Sub-facility Map per Date
+  const [dateGroundHallSubOptionMap, setDateGroundHallSubOptionMap] = useState<Record<string, string>>({});
+  const getDateGroundHallSubOption = (dateStr: string): string => {
+    return dateGroundHallSubOptionMap[dateStr] || "WEDDING_FULL_DAY";
+  };
+  const setDateGroundHallSubOption = (dateStr: string, optId: string) => {
+    setDateGroundHallSubOptionMap((prev) => ({ ...prev, [dateStr]: optId }));
+    // Automatically sync Ground Floor AC vs Non-AC based on sub-option
+    if (optId === "DINING_FRONT_NON_AC" || optId === "BESNU_FRONT_NON_AC") {
+      setDateGroundHallAc(dateStr, "NON_AC");
+    } else {
+      setDateGroundHallAc(dateStr, "AC");
+    }
+  };
+
+  // 3. Dormitories Sub-facility Option Map per Date & Facility (Guest Stay vs Jaan Utaro 4 Hr)
+  const [dateDormSubOptionMap, setDateDormSubOptionMap] = useState<Record<string, Record<string, string>>>({});
+  const getDateDormSubOption = (dateStr: string, facId: string): string => {
+    return dateDormSubOptionMap[dateStr]?.[facId] || "GUEST_STAY";
+  };
+  const setDateDormSubOption = (dateStr: string, facId: string, optId: string) => {
+    setDateDormSubOptionMap((prev) => ({
+      ...prev,
+      [dateStr]: {
+        ...(prev[dateStr] || {}),
+        [facId]: optId,
+      },
+    }));
+  };
+
+  // 4. Multipurpose Hall Sub-facility Option Map per Date
+  const [dateMultipurposeSubOptionMap, setDateMultipurposeSubOptionMap] = useState<Record<string, string>>({});
+  const getDateMultipurposeSubOption = (dateStr: string): string => {
+    return dateMultipurposeSubOptionMap[dateStr] || "WHOLE_DAY";
+  };
+  const setDateMultipurposeSubOption = (dateStr: string, optId: string) => {
+    setDateMultipurposeSubOptionMap((prev) => ({ ...prev, [dateStr]: optId }));
+  };
+
   // Active Date Resolution Helpers
   const currentActiveDate = activeDate && selectedDates.includes(activeDate)
     ? activeDate
@@ -308,6 +359,10 @@ function BookingsManagementContent() {
     setCustomDeposit(null);
     setGroundHallAc("NON_AC");
     setDateGroundHallAcMap({});
+    setApplicantCategory("SAMAJ");
+    setDateGroundHallSubOptionMap({});
+    setDateDormSubOptionMap({});
+    setDateMultipurposeSubOptionMap({});
     const dStr = dateParam || new Date().toISOString().split("T")[0];
     setSelectedDates([dStr]);
     setActiveDate(dStr);
@@ -329,6 +384,10 @@ function BookingsManagementContent() {
     setShowCreateModal(false);
     setDateCopySuccess(false);
     setCustomDeposit(null);
+    setApplicantCategory("SAMAJ");
+    setDateGroundHallSubOptionMap({});
+    setDateDormSubOptionMap({});
+    setDateMultipurposeSubOptionMap({});
     setFormData(initialBookingFormData);
     if (typeof window !== "undefined" && window.location.search.includes("new=true")) {
       const url = new URL(window.location.href);
@@ -1090,14 +1149,30 @@ function BookingsManagementContent() {
 
         const facFn = getDateFacilityFunction(dateStr, fac.id);
         const facFnLabel = getFunctionLabel(facFn);
+        const isGround = isGroundFloorHall(fac);
 
-        let baseRent = fac.baseRent || 0;
-        if (fac.code === "PLOT-OUTSIDE" || fac.type === "PLOT") {
-          baseRent =
-            facFn === "WEDDING"
-              ? fac.weddingRent || fac.baseRent || 51000
-              : fac.familyRent || fac.baseRent || 21000;
+        // Determine specific sub-option
+        let currentSubOption: string | undefined = undefined;
+        let subOptionLabelGu = "";
+
+        if (fac.code === "PLOT-OUTSIDE") {
+          currentSubOption = facFn; // WEDDING, FAMILY, BESNU, OTHER
+          const matchOpt = PARTY_PLOT_SUB_OPTIONS.find((o) => o.id === facFn);
+          subOptionLabelGu = matchOpt?.gujarati || facFnLabel;
+        } else if (fac.code === "HALL-GROUND-FLOOR") {
+          currentSubOption = getDateGroundHallSubOption(dateStr);
+          const matchOpt = GROUND_FLOOR_HALL_SUB_OPTIONS.find((o) => o.id === currentSubOption);
+          subOptionLabelGu = matchOpt?.gujarati || (getDateGroundHallAc(dateStr) === "AC" ? "AC હોલ" : "Non-AC હોલ");
+        } else if (fac.code === "HALL-MULTIPURPOSE") {
+          currentSubOption = getDateMultipurposeSubOption(dateStr);
+          const matchOpt = MULTIPURPOSE_HALL_SUB_OPTIONS.find((o) => o.id === currentSubOption);
+          subOptionLabelGu = matchOpt?.gujarati || "મલ્ટીપર્પઝ હોલ";
+        } else if (fac.code?.startsWith("DORM")) {
+          currentSubOption = getDateDormSubOption(dateStr, fac.id);
+          const matchOpt = DORMITORY_SUB_OPTIONS.find((o) => o.id === currentSubOption);
+          subOptionLabelGu = matchOpt?.gujarati || "ડોર્મિટરી";
         }
+
         const cautionDeposit = fac.cautionDeposit || 0;
 
         const facSlots =
@@ -1113,14 +1188,13 @@ function BookingsManagementContent() {
           const isFull = isFullDaySlot(slotLabel);
           const endDateStr = isFull ? getNextDateStr(dateStr) || dateStr : dateStr;
 
-          let slotBaseRent = baseRent;
-          if (fac.code === "HALL-MULTIPURPOSE") {
-            slotBaseRent = isFull ? 31000 : 21000;
-          } else if (fac.code === "HALL-GROUND-FLOOR") {
-            slotBaseRent = isFull ? 150000 : 100000;
-          } else if (!slotBaseRent) {
-            slotBaseRent = getStandardFacilityRate(fac, slotLabel, datePlotPurposeMap[dateStr] || plotPurpose);
-          }
+          const slotBaseRent = getStandardFacilityRate(
+            fac,
+            slotLabel,
+            facFnLabel,
+            applicantCategory,
+            currentSubOption
+          );
 
           // Conflict check against active bookings in database
           const dbConflict = bookings.find((b) => {
@@ -1168,14 +1242,18 @@ function BookingsManagementContent() {
             };
           }
 
-          const isGround = isGroundFloorHall(fac);
           const hallAcOpt = isGround ? getDateGroundHallAc(dateStr) : undefined;
-          const facFn = getDateFacilityFunction(dateStr, fac.id);
-          const facFnLabel = getFunctionLabel(facFn);
+          let displayName = fac.name;
+          if (isGround) {
+            const matchOpt = GROUND_FLOOR_HALL_SUB_OPTIONS.find((o) => o.id === currentSubOption);
+            displayName = matchOpt ? `${fac.name} (${matchOpt.gujarati.split(" (")[0]})` : `${fac.name} (${hallAcOpt === "AC" ? "AC" : "Non-AC"})`;
+          } else if (fac.code?.startsWith("DORM") && currentSubOption === "JAAN_UTARO_4HR") {
+            displayName = `${fac.name} (જાન ઉતારો ૪ કલાક)`;
+          }
 
           items.push({
             facilityId: fac.id,
-            facilityName: isGround ? `${fac.name} (${hallAcOpt === "AC" ? "AC" : "Non-AC"})` : fac.name,
+            facilityName: displayName,
             facilityCode: fac.code,
             facilityType: fac.type,
             resourceGroup: fac.resourceGroup,
@@ -1186,7 +1264,7 @@ function BookingsManagementContent() {
             cautionDeposit,
             conflict: conflictInfo,
             groundHallOption: hallAcOpt,
-            eventType: facFnLabel,
+            eventType: subOptionLabelGu || facFnLabel,
           });
         }
       }
@@ -1204,6 +1282,10 @@ function BookingsManagementContent() {
     dateGroundHallAcMap,
     groundHallAc,
     dateFacilityFunctionMap,
+    applicantCategory,
+    dateGroundHallSubOptionMap,
+    dateDormSubOptionMap,
+    dateMultipurposeSubOptionMap,
   ]);
 
   const totalFacilityRent = useMemo(() => {
@@ -3845,22 +3927,52 @@ function BookingsManagementContent() {
                   </div>
                 </div>
 
-                {/* Ground Floor Hall AC / Non-AC Selector in Edit Modal */}
+                {/* Ground Floor Hall AC / Non-AC & Sub-Option Selector in Edit Modal */}
                 {isGroundFloorHall(facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility) && (
                   <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
-                        <span>⚡ ગ્રાઉન્ડ ફ્લોર હોલ વિકલ્પ (Ground Floor Hall Option)</span>
+                        <span>⚡ ગ્રાઉન્ડ ફ્લોર હોલ વિકલ્પ (Ground Floor Hall Sub-Option)</span>
                       </span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-blue-900 border border-blue-200">
                         {editFormData.groundHallOption === "AC" ? "❄️ AC પસંદ કરેલ" : "🍃 Non-AC પસંદ કરેલ"}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-700 mb-1">
+                        સત્તાવાર ઉપયોગ / પેટા-સુવિધા પ્રકાર (૭ વિકલ્પો):
+                      </label>
+                      <select
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const opt = GROUND_FLOOR_HALL_SUB_OPTIONS.find((o) => o.id === val);
+                          if (opt) {
+                            const isNonAc = val === "DINING_FRONT_NON_AC" || val === "BESNU_FRONT_NON_AC";
+                            setEditFormData({
+                              ...editFormData,
+                              groundHallOption: isNonAc ? "NON_AC" : "AC",
+                              eventType: opt.gujarati,
+                              notes: editFormData.notes ? `${editFormData.notes} [${opt.gujarati}]` : `[${opt.gujarati}]`,
+                            });
+                          }
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 text-xs shadow-2xs bg-white"
+                      >
+                        <option value="">-- સત્તાવાર વિકલ્પ પસંદ કરો --</option>
+                        {GROUND_FLOOR_HALL_SUB_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.gujarati} — ₹{opt.samajRate.toLocaleString("en-IN")} / ₹{opt.nonSamajRate.toLocaleString("en-IN")}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                       <button
                         type="button"
                         onClick={() => setEditFormData({ ...editFormData, groundHallOption: "AC" })}
-                        className={`py-2 px-3 rounded-xl border font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                        className={`py-1.5 px-3 rounded-xl border font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
                           editFormData.groundHallOption === "AC"
                             ? "bg-blue-600 text-white border-blue-700 shadow-xs"
                             : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
@@ -3872,7 +3984,7 @@ function BookingsManagementContent() {
                       <button
                         type="button"
                         onClick={() => setEditFormData({ ...editFormData, groundHallOption: "NON_AC" })}
-                        className={`py-2 px-3 rounded-xl border font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                        className={`py-1.5 px-3 rounded-xl border font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
                           editFormData.groundHallOption === "NON_AC"
                             ? "bg-emerald-600 text-white border-emerald-700 shadow-xs"
                             : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
@@ -4635,23 +4747,73 @@ function BookingsManagementContent() {
                                 </div>
                               </div>
 
+                              {/* સત્તાવાર દર પત્રક કેટેગરી (Official Samaj vs Non-Samaj Tariff Selector) */}
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-2xl border transition shadow-2xs bg-gradient-to-r from-amber-50/90 via-orange-50/80 to-amber-50/90 border-amber-300">
+                                <div className="min-w-0">
+                                  <div className="text-xs font-black text-amber-950 flex items-center gap-1.5">
+                                    <span>📋 સત્તાવાર દર પત્રક (Official Rate Sheet)</span>
+                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                      applicantCategory === "SAMAJ"
+                                        ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                                        : "bg-amber-200 text-amber-950 border-amber-400"
+                                    }`}>
+                                      {applicantCategory === "SAMAJ" ? "🌟 ટ્રસ્ટી / સમાજ દર" : "🏢 સમાજ સિવાય (+૨૦% દર)"}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-amber-800 mt-0.5 font-medium">
+                                    {applicantCategory === "SAMAJ"
+                                      ? "શ્રી સૌરાષ્ટ્ર પટેલ સમાજ (નિકોલ) ના સભ્યો/ટ્રસ્ટીઓ માટેનો નિયત સત્તાવાર ભાવ લાગુ પડશે."
+                                      : "સમાજ સિવાય અન્ય પક્ષ માટે +૨૦% સરચાર્જ સહિતનો નિયત સત્તાવાર ભાવ લાગુ પડશે."}
+                                  </div>
+                                </div>
+
+                                <div className="inline-flex bg-white p-1 rounded-xl border border-amber-300 shadow-2xs text-xs font-bold shrink-0 self-start sm:self-auto">
+                                  <button
+                                    type="button"
+                                    onClick={() => setApplicantCategory("SAMAJ")}
+                                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+                                      applicantCategory === "SAMAJ"
+                                        ? "bg-red-800 text-white shadow-xs"
+                                        : "text-slate-700 hover:text-slate-900"
+                                    }`}
+                                  >
+                                    <span>🌟 ટ્રસ્ટી / સમાજ</span>
+                                    {applicantCategory === "SAMAJ" && <span className="text-[10px]">✓</span>}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setApplicantCategory("NON_SAMAJ")}
+                                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+                                      applicantCategory === "NON_SAMAJ"
+                                        ? "bg-amber-700 text-white shadow-xs"
+                                        : "text-slate-700 hover:text-slate-900"
+                                    }`}
+                                  >
+                                    <span>🏢 સમાજ સિવાય (+૨૦%)</span>
+                                    {applicantCategory === "NON_SAMAJ" && <span className="text-[10px]">✓</span>}
+                                  </button>
+                                </div>
+                              </div>
+
                               {/* ૮ સુવિધાઓ (8 Facilities) */}
                               <div className="space-y-3">
                                 {/* 1. Outside Party Plot */}
                                 {facilities.filter((f) => f.type === "PLOT").length > 0 && (
                                   <div className="space-y-1.5">
-                                    <div className="text-[11px] font-extrabold text-amber-900 uppercase tracking-wider flex items-center gap-1">
-                                      <span>🌿 આઉટસાઇડ પાર્ટી પ્લોટ (Outside Party Plot)</span>
+                                    <div className="text-[11px] font-extrabold text-amber-900 uppercase tracking-wider flex items-center justify-between">
+                                      <span className="flex items-center gap-1">
+                                        <span>🌿 બહારનો પાર્ટી પ્લોટ (Outside Party Plot)</span>
+                                      </span>
+                                      <span className="text-[10px] text-amber-700 font-bold">
+                                        {applicantCategory === "NON_SAMAJ" ? "સમાજ સિવાય દર લાગુ" : "ટ્રસ્ટી / સમાજ દર લાગુ"}
+                                      </span>
                                     </div>
                                     {facilities
                                       .filter((f) => f.type === "PLOT")
                                       .map((fac) => {
                                         const isChecked = facIds.includes(fac.id);
                                         const currentFn = getDateFacilityFunction(dateStr, fac.id);
-                                        const currentRent =
-                                          currentFn === "WEDDING"
-                                            ? fac.weddingRent || fac.baseRent || 51000
-                                            : fac.familyRent || fac.baseRent || 21000;
+                                        const currentRent = getStandardFacilityRate(fac, WHOLE_DAY_SLOT_LABEL, currentFn, applicantCategory);
                                         return (
                                           <div
                                             key={`${dateStr}-${fac.id}`}
@@ -4682,7 +4844,7 @@ function BookingsManagementContent() {
                                               </div>
 
                                               <div className="text-right shrink-0">
-                                                <span className="text-xs sm:text-sm font-black text-red-800 block">
+                                                <span className="text-xs sm:text-sm font-black text-red-800 block font-mono">
                                                   {currentRent > 0 ? `₹${currentRent.toLocaleString("en-IN")}` : "Rate Pending"}
                                                 </span>
                                                 <span className="text-[10px] font-bold text-slate-500">
@@ -4696,35 +4858,33 @@ function BookingsManagementContent() {
                                               <div className="mt-2.5 pt-2.5 border-t border-red-200/60 bg-white/80 p-2 rounded-lg space-y-1.5">
                                                 <div className="flex items-center justify-between">
                                                   <span className="text-[10px] font-bold text-amber-950 block">
-                                                    આ તારીખ માટે પાર્ટી પ્લોટ ઉપયોગનો પ્રકાર:
+                                                    આ તારીખ માટે પાર્ટી પ્લોટ ઉપયોગનો પ્રકાર (ડેકોરેશન અલગ):
                                                   </span>
                                                   <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
                                                     {getFunctionLabel(currentFn)}
                                                   </span>
                                                 </div>
                                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
-                                                  {[
-                                                    { id: "WEDDING", label: "💍 Wedding", gu: "લગ્ન પ્રસંગ", rent: fac.weddingRent || 51000 },
-                                                    { id: "FAMILY", label: "👨‍👩‍👧‍👦 Family", gu: "પારિવારિક", rent: fac.familyRent || 21000 },
-                                                    { id: "BESNU", label: "🙏 Besnu", gu: "બેસણું", rent: fac.familyRent || 21000 },
-                                                    { id: "OTHER", label: "✨ Other", gu: "અન્ય પ્રસંગ", rent: fac.familyRent || 21000 },
-                                                  ].map((fOpt) => {
+                                                  {PARTY_PLOT_SUB_OPTIONS.map((fOpt) => {
                                                     const isSel = currentFn === fOpt.id;
+                                                    const optPrice = applicantCategory === "NON_SAMAJ" ? fOpt.nonSamajRate : fOpt.samajRate;
                                                     return (
                                                       <button
                                                         key={fOpt.id}
                                                         type="button"
                                                         onClick={() => setDateFacilityFunction(dateStr, fac.id, fOpt.id as any)}
-                                                        className={`p-1.5 rounded-lg border text-left transition cursor-pointer ${
+                                                        className={`p-1.5 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
                                                           isSel
                                                             ? "bg-red-800 text-white border-red-900 shadow-xs"
                                                             : "bg-white text-slate-800 border-slate-200 hover:bg-slate-100"
                                                         }`}
                                                       >
-                                                        <div className="font-bold text-[11px] truncate">{fOpt.label}</div>
-                                                        <div className="text-[9px] opacity-80">{fOpt.gu}</div>
-                                                        <div className="text-[10px] opacity-90 font-mono mt-0.5 font-bold">
-                                                          ₹{fOpt.rent.toLocaleString("en-IN")}
+                                                        <div>
+                                                          <div className="font-bold text-[11px] truncate">{fOpt.label}</div>
+                                                          <div className="text-[9px] opacity-80">{fOpt.gujarati}</div>
+                                                        </div>
+                                                        <div className="text-[10px] font-mono mt-1 font-bold pt-1 border-t border-current/20">
+                                                          ₹{optPrice.toLocaleString("en-IN")}
                                                         </div>
                                                       </button>
                                                     );
@@ -4741,8 +4901,11 @@ function BookingsManagementContent() {
                                 {/* 2. Community Halls */}
                                 {facilities.filter((f) => f.type === "HALL").length > 0 && (
                                   <div className="space-y-1">
-                                    <div className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">
-                                      🏛️ કોમ્યુનિટી હોલ (Community Halls)
+                                    <div className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider flex items-center justify-between">
+                                      <span>🏛️ કોમ્યુનિટી હોલ (Community Halls)</span>
+                                      <span className="text-[10px] text-slate-500 font-bold">
+                                        {applicantCategory === "NON_SAMAJ" ? "સમાજ સિવાય દર લાગુ" : "ટ્રસ્ટી / સમાજ દર લાગુ"}
+                                      </span>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                       {facilities
@@ -4751,6 +4914,11 @@ function BookingsManagementContent() {
                                           const isChecked = facIds.includes(fac.id);
                                           const isGroundHall = isGroundFloorHall(fac);
                                           const dtGroundHallAc = isGroundHall ? getDateGroundHallAc(dateStr) : null;
+                                          const currentSubOpt = isGroundHall
+                                            ? getDateGroundHallSubOption(dateStr)
+                                            : getDateMultipurposeSubOption(dateStr);
+                                          const hallRent = getStandardFacilityRate(fac, WHOLE_DAY_SLOT_LABEL, undefined, applicantCategory, currentSubOpt);
+
                                           return (
                                             <div
                                               key={`${dateStr}-${fac.id}`}
@@ -4781,149 +4949,100 @@ function BookingsManagementContent() {
                                                       )}
                                                     </div>
                                                     <div className="text-[10px] text-slate-500">
-                                                      {fac.capacity} Persons {isGroundHall ? "• AC / Non-AC" : ""}
+                                                      {fac.capacity} Persons {isGroundHall ? "• ૭ સત્તાવાર વિકલ્પો" : "• સ્લોટ / બેસણું"}
                                                     </div>
                                                   </div>
                                                 </div>
                                                 <div className="text-right shrink-0">
-                                                  {(() => {
-                                                    const hallRent = fac.baseRent || (fac.code === "HALL-GROUND-FLOOR" ? 150000 : 31000);
-                                                    return (
-                                                      <span className="text-xs font-black text-slate-800 block">
-                                                        ₹{hallRent.toLocaleString("en-IN")}
-                                                      </span>
-                                                    );
-                                                  })()}
+                                                  <span className="text-xs font-black text-slate-800 block font-mono">
+                                                    ₹{hallRent.toLocaleString("en-IN")}
+                                                  </span>
                                                 </div>
                                               </label>
 
-                                              {/* Ground Floor Hall AC / Non-AC & Function Selector */}
+                                              {/* Ground Floor Hall 7-Option Sub-Facility Selector */}
                                               {isGroundHall && isChecked && (
                                                 <div className="mt-2.5 pt-2 border-t border-red-200/70 bg-white/95 p-2 rounded-xl space-y-2 shadow-2xs">
-                                                  <div>
-                                                    <div className="flex items-center justify-between mb-1">
-                                                      <span className="text-[10px] font-bold text-slate-700">
-                                                        હોલ સુવિધા પ્રકાર (Hall Option):
-                                                      </span>
-                                                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                                                        {dtGroundHallAc === "AC" ? "❄️ AC પસંદિત" : "🍃 Non-AC પસંદિત"}
-                                                      </span>
-                                                    </div>
-                                                    <div className="grid grid-cols-2 gap-1.5 text-xs">
-                                                      <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                          e.preventDefault();
-                                                          e.stopPropagation();
-                                                          setDateGroundHallAc(dateStr, "AC");
-                                                        }}
-                                                        className={`py-1.5 px-2 rounded-lg border text-center font-bold text-[11px] transition cursor-pointer flex items-center justify-center gap-1 ${
-                                                          dtGroundHallAc === "AC"
-                                                            ? "bg-blue-700 text-white border-blue-800 shadow-xs"
-                                                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
-                                                        }`}
-                                                      >
-                                                        <span>❄️ AC</span>
-                                                        {dtGroundHallAc === "AC" && <span className="text-[9px]">✓</span>}
-                                                      </button>
-
-                                                      <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                          e.preventDefault();
-                                                          e.stopPropagation();
-                                                          setDateGroundHallAc(dateStr, "NON_AC");
-                                                        }}
-                                                        className={`py-1.5 px-2 rounded-lg border text-center font-bold text-[11px] transition cursor-pointer flex items-center justify-center gap-1 ${
-                                                          dtGroundHallAc === "NON_AC"
-                                                            ? "bg-emerald-700 text-white border-emerald-800 shadow-xs"
-                                                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
-                                                        }`}
-                                                      >
-                                                        <span>🍃 Non-AC</span>
-                                                        {dtGroundHallAc === "NON_AC" && <span className="text-[9px]">✓</span>}
-                                                      </button>
-                                                    </div>
-                                                  </div>
-
-                                                  <div className="pt-1.5 border-t border-slate-200">
-                                                    <div className="flex items-center justify-between mb-1">
-                                                      <span className="text-[10px] font-bold text-slate-700">
-                                                        પ્રસંગ પ્રકાર (Function Type):
-                                                      </span>
-                                                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                                                        {getFunctionLabel(getDateFacilityFunction(dateStr, fac.id))}
-                                                      </span>
-                                                    </div>
-                                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 text-xs">
-                                                      {[
-                                                        { id: "WEDDING", label: "💍 Wedding", gu: "લગ્ન" },
-                                                        { id: "FAMILY", label: "👨‍👩‍👧‍👦 Family", gu: "પારિવારિક" },
-                                                        { id: "BESNU", label: "🙏 Besnu", gu: "બેસણું" },
-                                                        { id: "OTHER", label: "✨ Other", gu: "અન્ય" },
-                                                      ].map((fOpt) => {
-                                                        const isSel = getDateFacilityFunction(dateStr, fac.id) === fOpt.id;
-                                                        return (
-                                                          <button
-                                                            key={fOpt.id}
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                              e.preventDefault();
-                                                              e.stopPropagation();
-                                                              setDateFacilityFunction(dateStr, fac.id, fOpt.id as any);
-                                                            }}
-                                                            className={`py-1 px-1.5 rounded-lg border text-center font-bold text-[10px] transition cursor-pointer ${
-                                                              isSel
-                                                                ? "bg-red-800 text-white border-red-900 shadow-xs"
-                                                                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
-                                                            }`}
-                                                          >
-                                                            <div>{fOpt.label}</div>
-                                                            <div className="text-[8px] opacity-80">{fOpt.gu}</div>
-                                                          </button>
-                                                        );
-                                                      })}
-                                                    </div>
-                                                  </div>
-                                                </div>
-                                              )}
-
-                                              {/* Multipurpose Hall Function Selector */}
-                                              {!isGroundHall && isChecked && (
-                                                <div className="mt-2.5 pt-2 border-t border-red-200/70 bg-white/95 p-2 rounded-xl space-y-1.5 shadow-2xs">
-                                                  <div className="flex items-center justify-between mb-1">
+                                                  <div className="flex items-center justify-between">
                                                     <span className="text-[10px] font-bold text-slate-700">
-                                                      પ્રસંગ પ્રકાર (Function Type):
+                                                      ગ્રાઉન્ડ ફ્લોર હોલ ઉપયોગ વિકલ્પ (સત્તાવાર ભાવ):
                                                     </span>
-                                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                                                      {getFunctionLabel(getDateFacilityFunction(dateStr, fac.id))}
+                                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-900 border border-blue-200">
+                                                      {GROUND_FLOOR_HALL_SUB_OPTIONS.find((o) => o.id === currentSubOpt)?.gujarati.split(" (")[0] || "લગ્ન આખો દિવસ"}
                                                     </span>
                                                   </div>
-                                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 text-xs">
-                                                    {[
-                                                      { id: "WEDDING", label: "💍 Wedding", gu: "લગ્ન" },
-                                                      { id: "FAMILY", label: "👨‍👩‍👧‍👦 Family", gu: "પારિવારિક" },
-                                                      { id: "BESNU", label: "🙏 Besnu", gu: "બેસણું" },
-                                                      { id: "OTHER", label: "✨ Other", gu: "અન્ય" },
-                                                    ].map((fOpt) => {
-                                                      const isSel = getDateFacilityFunction(dateStr, fac.id) === fOpt.id;
+                                                  <div className="grid grid-cols-1 gap-1.5 text-xs">
+                                                    {GROUND_FLOOR_HALL_SUB_OPTIONS.map((opt) => {
+                                                      const isSel = currentSubOpt === opt.id;
+                                                      const optPrice = applicantCategory === "NON_SAMAJ" ? opt.nonSamajRate : opt.samajRate;
                                                       return (
                                                         <button
-                                                          key={fOpt.id}
+                                                          key={opt.id}
                                                           type="button"
                                                           onClick={(e) => {
                                                             e.preventDefault();
                                                             e.stopPropagation();
-                                                            setDateFacilityFunction(dateStr, fac.id, fOpt.id as any);
+                                                            setDateGroundHallSubOption(dateStr, opt.id);
                                                           }}
-                                                          className={`py-1 px-1.5 rounded-lg border text-center font-bold text-[10px] transition cursor-pointer ${
+                                                          className={`p-2 rounded-lg border text-left transition cursor-pointer flex items-center justify-between gap-2 ${
                                                             isSel
                                                               ? "bg-red-800 text-white border-red-900 shadow-xs"
-                                                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                                                              : "bg-white text-slate-800 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
                                                           }`}
                                                         >
-                                                          <div>{fOpt.label}</div>
-                                                          <div className="text-[8px] opacity-80">{fOpt.gu}</div>
+                                                          <div className="min-w-0">
+                                                            <div className="font-bold text-[11px] truncate flex items-center gap-1">
+                                                              {isSel && <span className="text-[9px]">✓</span>}
+                                                              <span>{opt.gujarati}</span>
+                                                            </div>
+                                                            {opt.description && (
+                                                              <div className="text-[9px] opacity-80 truncate">{opt.description}</div>
+                                                            )}
+                                                          </div>
+                                                          <div className="font-mono font-black text-[11px] shrink-0">
+                                                            ₹{optPrice.toLocaleString("en-IN")}
+                                                          </div>
+                                                        </button>
+                                                      );
+                                                    })}
+                                                  </div>
+                                                </div>
+                                              )}
+
+                                              {/* Multipurpose Hall Sub-Option Selector */}
+                                              {!isGroundHall && isChecked && (
+                                                <div className="mt-2.5 pt-2 border-t border-red-200/70 bg-white/95 p-2 rounded-xl space-y-1.5 shadow-2xs">
+                                                  <div className="flex items-center justify-between mb-1">
+                                                    <span className="text-[10px] font-bold text-slate-700">
+                                                      મલ્ટીપર્પઝ હોલ ઉપયોગ વિકલ્પ (સત્તાવાર ભાવ):
+                                                    </span>
+                                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                                                      {MULTIPURPOSE_HALL_SUB_OPTIONS.find((o) => o.id === currentSubOpt)?.gujarati.split(" (")[0] || "આખો દિવસ"}
+                                                    </span>
+                                                  </div>
+                                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                                                    {MULTIPURPOSE_HALL_SUB_OPTIONS.map((opt) => {
+                                                      const isSel = currentSubOpt === opt.id;
+                                                      const optPrice = applicantCategory === "NON_SAMAJ" ? opt.nonSamajRate : opt.samajRate;
+                                                      return (
+                                                        <button
+                                                          key={opt.id}
+                                                          type="button"
+                                                          onClick={(e) => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            setDateMultipurposeSubOption(dateStr, opt.id);
+                                                          }}
+                                                          className={`p-1.5 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
+                                                            isSel
+                                                              ? "bg-red-800 text-white border-red-900 shadow-xs"
+                                                              : "bg-white text-slate-800 border-slate-200 hover:bg-slate-100"
+                                                          }`}
+                                                        >
+                                                          <div className="font-bold text-[10px]">{opt.gujarati}</div>
+                                                          <div className="text-[10px] font-mono font-bold mt-1 pt-1 border-t border-current/20">
+                                                            ₹{optPrice.toLocaleString("en-IN")}
+                                                          </div>
                                                         </button>
                                                       );
                                                     })}
@@ -4940,44 +5059,88 @@ function BookingsManagementContent() {
                                 {/* 3. Dormitories */}
                                 {facilities.filter((f) => f.type === "DORMITORY").length > 0 && (
                                   <div className="space-y-1">
-                                    <div className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">
-                                      🛏️ ડોર્મિટરી (Dormitories)
+                                    <div className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider flex items-center justify-between">
+                                      <span>🛏️ ડોર્મિટરી (Dormitories - ૪૨ બેડ અને ૨૮ બેડ)</span>
+                                      <span className="text-[10px] text-slate-500 font-bold">
+                                        {applicantCategory === "NON_SAMAJ" ? "સમાજ સિવાય દર લાગુ" : "ટ્રસ્ટી / સમાજ દર લાગુ"}
+                                      </span>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                       {facilities
                                         .filter((f) => f.type === "DORMITORY")
                                         .map((fac) => {
                                           const isChecked = facIds.includes(fac.id);
+                                          const dormSubOpt = getDateDormSubOption(dateStr, fac.id);
+                                          const dormRent = getStandardFacilityRate(fac, WHOLE_DAY_SLOT_LABEL, undefined, applicantCategory, dormSubOpt);
+
                                           return (
-                                            <label
+                                            <div
                                               key={`${dateStr}-${fac.id}`}
-                                              className={`p-2.5 rounded-xl border-2 flex items-center justify-between gap-2 transition cursor-pointer ${isChecked
+                                              className={`p-2.5 rounded-xl border-2 transition ${isChecked
                                                 ? "border-red-600 bg-red-50/50 shadow-xs"
                                                 : "border-slate-200 bg-white hover:border-slate-300"
                                                 }`}
                                             >
-                                              <div className="flex items-center gap-2.5 min-w-0">
-                                                <input
-                                                  type="checkbox"
-                                                  checked={isChecked}
-                                                  onChange={() => toggleFacilityForDate(dateStr, fac.id)}
-                                                  className="w-4 h-4 rounded text-red-800 focus:ring-red-700 cursor-pointer shrink-0"
-                                                />
-                                                <div className="min-w-0">
-                                                  <div className="font-extrabold text-xs text-slate-900 truncate">
-                                                    {fac.name}
-                                                  </div>
-                                                  <div className="text-[10px] text-slate-500">
-                                                    {fac.capacity} Beds
+                                              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                  <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    onChange={() => toggleFacilityForDate(dateStr, fac.id)}
+                                                    className="w-4 h-4 rounded text-red-800 focus:ring-red-700 cursor-pointer shrink-0"
+                                                  />
+                                                  <div className="min-w-0">
+                                                    <div className="font-extrabold text-xs text-slate-900 truncate">
+                                                      {fac.name}
+                                                    </div>
+                                                    <div className="text-[10px] text-slate-500">
+                                                      {fac.capacity} Beds • {dormSubOpt === "JAAN_UTARO_4HR" ? "જાન ઉતારો ૪ કલાક" : "મહેમાનોનો ઉતારો"}
+                                                    </div>
                                                   </div>
                                                 </div>
-                                              </div>
-                                              <div className="text-right shrink-0">
-                                                <span className="text-xs font-black text-slate-800 block">
-                                                  ₹{(fac.baseRent || (fac.code === "DORM-42-BEDS" ? 16000 : 11000)).toLocaleString("en-IN")}
-                                                </span>
-                                              </div>
-                                            </label>
+                                                <div className="text-right shrink-0">
+                                                  <span className="text-xs font-black text-slate-800 block font-mono">
+                                                    ₹{dormRent.toLocaleString("en-IN")}
+                                                  </span>
+                                                </div>
+                                              </label>
+
+                                              {/* Dormitory Stay Option Selector */}
+                                              {isChecked && (
+                                                <div className="mt-2 pt-2 border-t border-red-200/70 bg-white/95 p-1.5 rounded-lg space-y-1">
+                                                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-700">
+                                                    <span>ઉપયોગ વિકલ્પ:</span>
+                                                  </div>
+                                                  <div className="grid grid-cols-2 gap-1 text-xs">
+                                                    {DORMITORY_SUB_OPTIONS.map((dOpt) => {
+                                                      const isSel = dormSubOpt === dOpt.id;
+                                                      const optPrice = getStandardFacilityRate(fac, WHOLE_DAY_SLOT_LABEL, undefined, applicantCategory, dOpt.id);
+                                                      return (
+                                                        <button
+                                                          key={dOpt.id}
+                                                          type="button"
+                                                          onClick={(e) => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            setDateDormSubOption(dateStr, fac.id, dOpt.id);
+                                                          }}
+                                                          className={`p-1.5 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
+                                                            isSel
+                                                              ? "bg-red-800 text-white border-red-900 shadow-xs"
+                                                              : "bg-white text-slate-800 border-slate-200 hover:bg-slate-100"
+                                                          }`}
+                                                        >
+                                                          <div className="font-bold text-[10px] leading-tight">{dOpt.label}</div>
+                                                          <div className="text-[10px] font-mono font-bold mt-1 pt-1 border-t border-current/20">
+                                                            ₹{optPrice.toLocaleString("en-IN")}
+                                                          </div>
+                                                        </button>
+                                                      );
+                                                    })}
+                                                  </div>
+                                                </div>
+                                              )}
+                                            </div>
                                           );
                                         })}
                                     </div>
@@ -4989,12 +5152,16 @@ function BookingsManagementContent() {
                                   <div className="space-y-1">
                                     <div className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider flex items-center justify-between">
                                       <span>🚪 એસી ગેસ્ટ રૂમ (AC Guest Rooms)</span>
+                                      <span className="text-[10px] text-slate-500 font-bold">
+                                        {applicantCategory === "NON_SAMAJ" ? "સમાજ સિવાય દર લાગુ" : "ટ્રસ્ટી / સમાજ દર લાગુ"}
+                                      </span>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                       {facilities
                                         .filter((f) => f.type === "ROOM")
                                         .map((fac) => {
                                           const isChecked = facIds.includes(fac.id);
+                                          const roomRent = getStandardFacilityRate(fac, WHOLE_DAY_SLOT_LABEL, undefined, applicantCategory);
                                           return (
                                             <label
                                               key={`${dateStr}-${fac.id}`}
@@ -5020,8 +5187,8 @@ function BookingsManagementContent() {
                                                 </div>
                                               </div>
                                               <div className="text-right shrink-0">
-                                                <span className="text-[11px] font-black text-slate-800 block">
-                                                  ₹{(fac.baseRent || (fac.code === "ROOM-6BED" ? 2500 : 3000)).toLocaleString("en-IN")}
+                                                <span className="text-[11px] font-black text-slate-800 block font-mono">
+                                                  ₹{roomRent.toLocaleString("en-IN")}
                                                 </span>
                                               </div>
                                             </label>
@@ -5031,7 +5198,6 @@ function BookingsManagementContent() {
                                   </div>
                                 )}
                               </div>
-
                               {/* સમય સ્લોટ્સ (Time Slots for this date) */}
                               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2 border-b border-slate-200">

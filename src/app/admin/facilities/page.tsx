@@ -305,30 +305,80 @@ export default function FacilitiesManagementPage() {
                     </span>
                   </div>
 
-                  {fac.type === "PLOT" || fac.code === "PLOT-OUTSIDE" ? (
-                    <div className="space-y-1.5 pt-1 border-t border-slate-200/60">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                        Dual Event Tariffs:
+                  {fac.code === "PLOT-OUTSIDE" || fac.type === "PLOT" ? (
+                    <div className="space-y-1 pt-1 border-t border-slate-200/60 text-xs">
+                      <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
+                        📋 સત્તાવાર દર પત્રક (Samaj vs Non-Samaj +20%):
                       </span>
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-slate-600">💍 Wedding Functions:</span>
-                        {fac.weddingRent && fac.weddingRent > 0 ? (
-                          <span className="font-extrabold text-slate-900">₹{fac.weddingRent.toLocaleString("en-IN")}</span>
-                        ) : (
-                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
-                            Rate Not Configured
-                          </span>
-                        )}
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">💍 લગ્ન (Wedding):</span>
+                        <span className="font-extrabold text-slate-900">₹51,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹61,200</span></span>
                       </div>
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-slate-600">🎉 Family Functions:</span>
-                        {fac.familyRent && fac.familyRent > 0 ? (
-                          <span className="font-extrabold text-slate-900">₹{fac.familyRent.toLocaleString("en-IN")}</span>
-                        ) : (
-                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
-                            Rate Not Configured
-                          </span>
-                        )}
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">🎉 પરિવાર (Family):</span>
+                        <span className="font-extrabold text-slate-900">₹21,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹25,200</span></span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">🙏 બેસણું (Besnu):</span>
+                        <span className="font-extrabold text-emerald-800">₹11,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹13,200</span></span>
+                      </div>
+                    </div>
+                  ) : fac.code === "HALL-GROUND-FLOOR" ? (
+                    <div className="space-y-1 pt-1 border-t border-slate-200/60 text-xs">
+                      <span className="text-[10px] font-bold text-blue-900 uppercase tracking-wider block">
+                        📋 ૭ સત્તાવાર પેટા-સુવિધાઓ (Samaj / Non-Samaj):
+                      </span>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">💍 લગ્ન આખો દિવસ:</span>
+                        <span className="font-extrabold text-slate-900">₹1,50,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹1.80L</span></span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">☀️ સવાર / 🌙 બપોર સ્લોટ:</span>
+                        <span className="font-extrabold text-slate-900">₹1,00,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹1.20L</span></span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">🚗 જાન ઉતારો ૪ કલાક:</span>
+                        <span className="font-extrabold text-emerald-800">₹11,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹13,200</span></span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">🍽️ જમણવાર નોન એસી:</span>
+                        <span className="font-extrabold text-slate-900">₹25,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹30,000</span></span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">🙏 બેસણું (એસી/નોન એસી):</span>
+                        <span className="font-extrabold text-slate-900">₹25k / ₹15k <span className="text-[10px] text-slate-500 font-normal">/ ₹30k/₹18k</span></span>
+                      </div>
+                    </div>
+                  ) : fac.code === "HALL-MULTIPURPOSE" ? (
+                    <div className="space-y-1 pt-1 border-t border-slate-200/60 text-xs">
+                      <span className="text-[10px] font-bold text-purple-900 uppercase tracking-wider block">
+                        📋 સત્તાવાર સ્લોટ દર (Samaj / Non-Samaj):
+                      </span>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">🏛️ આખો દિવસ રસોડા સાથે:</span>
+                        <span className="font-extrabold text-slate-900">₹31,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹37,200</span></span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">☀️ સવાર / 🌙 બપોર સ્લોટ:</span>
+                        <span className="font-extrabold text-slate-900">₹21,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹25,200</span></span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">🙏 બેસણું (ડેકોરેશન સાથે):</span>
+                        <span className="font-extrabold text-purple-800">₹21,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹25,200</span></span>
+                      </div>
+                    </div>
+                  ) : fac.code?.startsWith("DORM") ? (
+                    <div className="space-y-1 pt-1 border-t border-slate-200/60 text-xs">
+                      <span className="text-[10px] font-bold text-indigo-900 uppercase tracking-wider block">
+                        📋 સત્તાવાર દર (Samaj / Non-Samaj):
+                      </span>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">🧳 મહેમાનોનો ઉતારો:</span>
+                        <span className="font-extrabold text-slate-900">₹{fac.baseRent?.toLocaleString("en-IN")} <span className="text-[10px] text-slate-500 font-normal">/ ₹{Math.round(fac.baseRent * 1.2).toLocaleString("en-IN")}</span></span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-600">🚗 જાન ઉતારો (૪ કલાક):</span>
+                        <span className="font-extrabold text-emerald-800">₹11,000 <span className="text-[10px] text-slate-500 font-normal">/ ₹13,200</span></span>
                       </div>
                     </div>
                   ) : (
@@ -338,7 +388,7 @@ export default function FacilitiesManagementPage() {
                         <span className="font-extrabold text-slate-900">
                           ₹{fac.baseRent.toLocaleString("en-IN")}{" "}
                           <span className="text-[10px] font-normal text-slate-500">
-                            {fac.bookingUnit === "PER_BED" ? "/ bed" : "/ booking"}
+                            (સમાજ સિવાય: ₹{Math.round(fac.baseRent * 1.2).toLocaleString("en-IN")})
                           </span>
                         </span>
                       ) : (

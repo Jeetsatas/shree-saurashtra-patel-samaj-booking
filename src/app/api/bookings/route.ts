@@ -14,6 +14,7 @@ import {
   setDepositRecordInNotes,
   updateBookingNotesWithTags,
   calculateEventDeposit,
+  getStandardFacilityRate,
 } from "@/lib/slotUtils";
 import {
   getNextAvailableBookingNumbers,
@@ -304,31 +305,14 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        // Calculate item pricing
-        let itemBaseRent = fac.baseRent || 0;
-        const isFull = isFullDaySlot(itSlot);
-        if (fac.code === "PLOT-OUTSIDE" || fac.type === "PLOT") {
-          const itemEv = ((it as any).eventType || eventType || "").toLowerCase();
-          if (itemEv.includes("wedding") || itemEv.includes("lagna") || itemEv.includes("wedd") || itemEv.includes("marriage")) {
-            itemBaseRent = fac.weddingRent || fac.baseRent || 51000;
-          } else {
-            itemBaseRent = fac.familyRent || fac.baseRent || 21000;
-          }
-        } else if (fac.code === "HALL-MULTIPURPOSE") {
-          itemBaseRent = isFull ? 31000 : 21000;
-        } else if (fac.code === "HALL-GROUND-FLOOR") {
-          itemBaseRent = isFull ? 150000 : 100000;
-        } else if (fac.code === "DORM-42-BEDS") {
-          itemBaseRent = 16000;
-        } else if (fac.code === "DORM-28-BEDS") {
-          itemBaseRent = 11000;
-        } else if (fac.code === "ROOM-8BED-UNIT1") {
-          itemBaseRent = 3000;
-        } else if (fac.code === "ROOM-6BED") {
-          itemBaseRent = 2500;
-        } else if (fac.code === "ROOM-8BED-UNIT2") {
-          itemBaseRent = 3000;
-        }
+        // Calculate item pricing matching Samaj Rate Sheet
+        let itemBaseRent = getStandardFacilityRate(
+          fac,
+          itSlot,
+          (it as any).eventType || eventType,
+          (body as any).applicantCategory,
+          (it as any).subOption || (it as any).groundHallOption
+        );
 
         if (it.facilityAmount !== undefined && it.facilityAmount !== null && !isNaN(Number(it.facilityAmount)) && Number(it.facilityAmount) > 0) {
           itemBaseRent = Number(it.facilityAmount);
@@ -548,15 +532,13 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Financial & Discount Validation
-    let defaultFacilityRent = targetFacility.baseRent || 0;
-    if (targetFacility.code === "PLOT-OUTSIDE" || targetFacility.type === "PLOT") {
-      const ev = (eventType || "").toLowerCase();
-      if (ev.includes("wedding") || ev.includes("lagna") || ev.includes("marriage") || ev.includes("reception") || ev.includes("mandap") || ev.includes("wedd")) {
-        defaultFacilityRent = targetFacility.weddingRent || targetFacility.baseRent || 0;
-      } else {
-        defaultFacilityRent = targetFacility.familyRent || targetFacility.baseRent || 0;
-      }
-    }
+    const defaultFacilityRent = getStandardFacilityRate(
+      targetFacility,
+      slot,
+      eventType,
+      (body as any).applicantCategory,
+      body.groundHallOption
+    );
     const baseFacilityCost = facilityAmount !== undefined && facilityAmount !== null && !isNaN(Number(facilityAmount))
       ? Number(facilityAmount)
       : defaultFacilityRent;
