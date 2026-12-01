@@ -321,7 +321,12 @@ export async function POST(req: NextRequest) {
 
         const itemDiscAmt = (itemBaseRent * discPct) / 100;
         const isFirstItem = i === 0;
-        const itemServCost = isFirstItem ? Number(servicesAmount) || 0 : 0;
+        const itemServCost =
+          it.servicesAmount !== undefined && it.servicesAmount !== null && !isNaN(Number(it.servicesAmount))
+            ? Number(it.servicesAmount)
+            : isFirstItem
+              ? Number(servicesAmount) || 0
+              : 0;
 
         const hasMajorFac = items.some((itItem: any) => {
           const f = facMap.get(itItem.facilityId);
@@ -346,6 +351,7 @@ export async function POST(req: NextRequest) {
           depositAmount: itemDeposit,
           totalAmount: itemTotal,
           groundHallOption: it.groundHallOption,
+          itemSelectedServices: it.selectedServices,
         });
       }
 
@@ -358,7 +364,14 @@ export async function POST(req: NextRequest) {
             let itemNotes = notes || "";
             let itemServices: any[] = [];
             try {
-              if (selectedServices) {
+              if (item.itemSelectedServices !== undefined) {
+                itemServices =
+                  typeof item.itemSelectedServices === "string"
+                    ? JSON.parse(item.itemSelectedServices)
+                    : Array.isArray(item.itemSelectedServices)
+                      ? [...item.itemSelectedServices]
+                      : [];
+              } else if (selectedServices) {
                 itemServices = typeof selectedServices === "string" ? JSON.parse(selectedServices) : [...selectedServices];
               }
             } catch {
