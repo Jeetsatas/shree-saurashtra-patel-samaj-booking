@@ -2869,6 +2869,42 @@ function BookingsManagementContent() {
                                   </td>
                                 </tr>
                               ))}
+                              {activeParty.servicesAmount > 0 && (
+                                <tr className="bg-amber-50/40 hover:bg-amber-50/70 transition">
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-bold text-amber-950 flex items-center gap-1.5">
+                                      <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                      <span>વધારાની / સફાઈ સેવાઓ (Additional Services)</span>
+                                    </div>
+                                    {activeParty.selectedServicesList.length > 0 && (
+                                      <div className="flex flex-wrap gap-1 mt-1">
+                                        {activeParty.selectedServicesList.map((srv, sIdx) => (
+                                          <span
+                                            key={srv.code || sIdx}
+                                            className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white text-amber-900 border border-amber-200"
+                                          >
+                                            {srv.name} (₹{srv.price.toLocaleString("en-IN")})
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 whitespace-nowrap font-medium text-slate-500 text-[11px]">
+                                    સમગ્ર બુકિંગ
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <span className="font-bold text-amber-800 bg-amber-100/80 border border-amber-200 px-2 py-0.5 rounded-md inline-block text-[10px]">
+                                      વૈકલ્પિક સેવા (Add-on)
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-black text-amber-900 whitespace-nowrap tabular-nums">
+                                    +₹{activeParty.servicesAmount.toLocaleString("en-IN")}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right text-[10px] text-slate-400">
+                                    —
+                                  </td>
+                                </tr>
+                              )}
                             </tbody>
                           </table>
                         </div>
@@ -2885,8 +2921,10 @@ function BookingsManagementContent() {
                             <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums block mt-0.5">
                               ₹{activeParty.total.toLocaleString("en-IN")}
                             </span>
-                            <span className="text-[10px] text-slate-400 block mt-0.5">
-                              {activeParty.bookings.length} સુવિધા સ્લોટ્સ
+                            <span className="text-[10px] text-slate-500 block mt-0.5">
+                              {activeParty.servicesAmount > 0
+                                ? `ભાડું: ₹${activeParty.facilityRentTotal.toLocaleString("en-IN")} + સેવાઓ: ₹${activeParty.servicesAmount.toLocaleString("en-IN")}`
+                                : `${activeParty.bookings.length} સુવિધા સ્લોટ્સ`}
                             </span>
                           </div>
 

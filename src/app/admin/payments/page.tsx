@@ -1633,7 +1633,11 @@ function AdminPaymentStatusContent() {
                                   <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums">
                                     ₹{party.total.toLocaleString("en-IN")}
                                   </span>
-                                  <span className="text-[10px] text-slate-400 block">સુવિધા ભાડું</span>
+                                  <span className="text-[10px] text-slate-500 block">
+                                    {party.servicesAmount > 0
+                                      ? `સુવિધા: ₹${party.facilityRentTotal.toLocaleString("en-IN")} + સેવાઓ: ₹${party.servicesAmount.toLocaleString("en-IN")}`
+                                      : "સુવિધા ભાડું"}
+                                  </span>
                                 </div>
 
                                 {/* 2. Total with Discount */}
@@ -1774,7 +1778,9 @@ function AdminPaymentStatusContent() {
                                     <span>બુક કરેલ સુવિધાઓ ({party.bookings.length}):</span>
                                   </span>
                                   <span className="text-[11px] font-bold text-slate-600">
-                                    કુલ સુવિધા ભાડું: ₹{party.total.toLocaleString("en-IN")}
+                                    {party.servicesAmount > 0
+                                      ? `સુવિધા: ₹${party.facilityRentTotal.toLocaleString("en-IN")} + સેવાઓ: ₹${party.servicesAmount.toLocaleString("en-IN")}`
+                                      : `કુલ સુવિધા ભાડું: ₹${party.total.toLocaleString("en-IN")}`}
                                   </span>
                                 </div>
 
@@ -1825,6 +1831,40 @@ function AdminPaymentStatusContent() {
                                       </div>
                                     </div>
                                   ))}
+
+                                  {party.servicesAmount > 0 && (
+                                    <div className="p-3 bg-amber-50/40 hover:bg-amber-50/70 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                      <div className="space-y-1">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                          <span className="text-xs font-bold text-amber-950">
+                                            વધારાની / સફાઈ સેવાઓ (Additional Services)
+                                          </span>
+                                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-200">
+                                            વૈકલ્પિક સેવા
+                                          </span>
+                                        </div>
+                                        {party.selectedServicesList.length > 0 && (
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {party.selectedServicesList.map((srv, sIdx) => (
+                                              <span
+                                                key={srv.code || sIdx}
+                                                className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white text-amber-900 border border-amber-200"
+                                              >
+                                                {srv.name} (₹{srv.price.toLocaleString("en-IN")})
+                                              </span>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
+                                        <span className="text-xs font-black text-amber-900 tabular-nums font-mono">
+                                          +₹{party.servicesAmount.toLocaleString("en-IN")}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
 
@@ -3342,13 +3382,45 @@ function AdminPaymentStatusContent() {
                       </div>
                     </div>
                   ))}
+                  {viewingParty.servicesAmount > 0 && (
+                    <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50/50 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-amber-950 flex items-center gap-1">
+                          <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                          <span>વધારાની / સફાઈ સેવાઓ (Additional Services)</span>
+                        </div>
+                        {viewingParty.selectedServicesList.length > 0 && (
+                          <div className="text-[11px] text-amber-800 mt-0.5">
+                            {viewingParty.selectedServicesList
+                              .map((s) => `${s.name} (₹${s.price.toLocaleString("en-IN")})`)
+                              .join(" • ")}
+                          </div>
+                        )}
+                      </div>
+                      <span className="font-mono font-bold text-amber-900">
+                        +₹{viewingParty.servicesAmount.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* Summary Totals */}
               <div className="p-4 rounded-xl bg-slate-900 text-white space-y-2">
+                {viewingParty.servicesAmount > 0 && (
+                  <>
+                    <div className="flex justify-between text-slate-400 text-xs">
+                      <span>સુવિધા ભાડું (Facility Rent):</span>
+                      <span className="font-mono">₹{viewingParty.facilityRentTotal.toLocaleString("en-IN")}</span>
+                    </div>
+                    <div className="flex justify-between text-amber-300 text-xs">
+                      <span>વધારાની સેવાઓ (Additional Services):</span>
+                      <span className="font-mono">+₹{viewingParty.servicesAmount.toLocaleString("en-IN")}</span>
+                    </div>
+                  </>
+                )}
                 <div className="flex justify-between text-slate-300">
-                  <span>કુલ ભાડું (Total Rent):</span>
+                  <span>કુલ રકમ (Total Rent):</span>
                   <span className="font-mono font-bold">₹{viewingParty.total.toLocaleString("en-IN")}</span>
                 </div>
                 <div className="flex justify-between text-slate-300">

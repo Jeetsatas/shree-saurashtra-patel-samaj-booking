@@ -939,6 +939,9 @@ export interface PartyBookingGroup {
   };
   bookings: any[];
   bookingIds: string[];
+  facilityRentTotal: number;
+  servicesAmount: number;
+  selectedServicesList: Array<{ code?: string; name: string; price: number }>;
   total: number;
   discountAmount: number;
   totalWithDiscount: number;
@@ -1032,6 +1035,9 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
         },
         bookings: [],
         bookingIds: [],
+        facilityRentTotal: 0,
+        servicesAmount: 0,
+        selectedServicesList: [],
         total: 0,
         discountAmount: 0,
         totalWithDiscount: 0,
@@ -1076,18 +1082,47 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
     g.dateRange.label = sFmt === eFmt ? sFmt : `${sFmt} થી ${eFmt} (${diffDays} દિવસ)`;
 
     // Calculate total base rent & services
+    let sumFacilityRent = 0;
+    let sumServicesAmount = 0;
     let sumBase = 0;
     let sumDiscounts = 0;
     const facilitiesList: any[] = [];
+    const servicesList: Array<{ code?: string; name: string; price: number }> = [];
 
     for (const b of g.bookings) {
       const bFacAmt = Number(b.facilityAmount ?? b.totalAmount ?? 0);
       const bServAmt = Number(b.servicesAmount ?? 0);
+      sumFacilityRent += bFacAmt;
+      sumServicesAmount += bServAmt;
       sumBase += bFacAmt + bServAmt;
       sumDiscounts += Number(b.discountAmount ?? 0);
       if (b.facility) facilitiesList.push(b.facility);
+
+      if (b.selectedServices) {
+        try {
+          const parsed = typeof b.selectedServices === "string" ? JSON.parse(b.selectedServices) : b.selectedServices;
+          if (Array.isArray(parsed)) {
+            for (const s of parsed) {
+              if (!s) continue;
+              if (s.code === "HALL_OPTION_AC" || s.code === "HALL_OPTION_NON_AC") continue;
+              const priceNum = Number(s.price || 0);
+              if (priceNum <= 0 && !s.name) continue;
+              if (!servicesList.some((item) => (s.code && item.code === s.code) || item.name === s.name)) {
+                servicesList.push({
+                  code: s.code,
+                  name: s.name || s.code || "Additional Service",
+                  price: priceNum,
+                });
+              }
+            }
+          }
+        } catch {}
+      }
     }
 
+    g.facilityRentTotal = sumFacilityRent;
+    g.servicesAmount = sumServicesAmount;
+    g.selectedServicesList = servicesList;
     g.total = sumBase;
     g.discountAmount = sumDiscounts;
     g.totalWithDiscount = Math.max(0, g.total - g.discountAmount);
