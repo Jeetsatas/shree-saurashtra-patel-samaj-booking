@@ -62,6 +62,7 @@ import {
   calculateEventDeposit,
   getCleanPartyName,
   getPartyIndexLetter,
+  isCleaningServiceEligibleFacility,
 } from "@/lib/slotUtils";
 
 // Helper: Payment status label & badge
@@ -1623,30 +1624,28 @@ function AdminPaymentStatusContent() {
 
                             {/* Dossier Body */}
                             <div className="p-4 sm:p-5 space-y-4">
-                              {/* 4-METRIC FINANCIAL STRIP */}
-                              <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                                {/* 1. Total Rent */}
+                              {/* 5-METRIC FINANCIAL STRIP */}
+                              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                {/* 1. Facility Rent */}
                                 <div>
                                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                    ૧. કુલ રકમ (Total)
+                                    ૧. સુવિધા ભાડું (Rent)
                                   </span>
                                   <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums">
-                                    ₹{party.total.toLocaleString("en-IN")}
+                                    ₹{party.facilityRentTotal.toLocaleString("en-IN")}
                                   </span>
                                   <span className="text-[10px] text-slate-500 block">
-                                    {party.servicesAmount > 0
-                                      ? `સુવિધા: ₹${party.facilityRentTotal.toLocaleString("en-IN")} + સેવાઓ: ₹${party.servicesAmount.toLocaleString("en-IN")}`
-                                      : "સુવિધા ભાડું"}
+                                    {party.bookings.length} સુવિધા સ્લોટ્સ
                                   </span>
                                 </div>
 
-                                {/* 2. Total with Discount */}
+                                {/* 2. Rent After Discount */}
                                 <div>
                                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                    ૨. ડિસ્કાઉન્ટ બાદ રકમ
+                                    ૨. ડિસ્કાઉન્ટ બાદ ભાડું
                                   </span>
                                   <span className="text-base sm:text-lg font-black text-blue-900 tabular-nums">
-                                    ₹{party.totalWithDiscount.toLocaleString("en-IN")}
+                                    ₹{Math.max(0, party.facilityRentTotal - party.discountAmount).toLocaleString("en-IN")}
                                   </span>
                                   <span className="text-[10px] text-blue-600 block">
                                     {party.discountAmount > 0
@@ -1655,14 +1654,34 @@ function AdminPaymentStatusContent() {
                                   </span>
                                 </div>
 
-                                {/* 3. Caution Deposit */}
+                                {/* 3. Cleaning & Optional Services */}
+                                <div className={`p-2 rounded-lg border ${party.servicesAmount > 0 ? "bg-emerald-50/80 border-emerald-200" : "bg-white/60 border-slate-200/70"}`}>
+                                  <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
+                                    ૩. ✨ સફાઈ / સેવાઓ
+                                  </span>
+                                  <span className="text-base sm:text-lg font-black text-emerald-950 tabular-nums">
+                                    ₹{party.servicesAmount.toLocaleString("en-IN")}
+                                  </span>
+                                  <span
+                                    className="text-[10px] text-emerald-700 font-semibold block truncate"
+                                    title={party.selectedServicesList.map((s) => s.name).join(", ")}
+                                  >
+                                    {party.servicesAmount > 0
+                                      ? (party.selectedServicesList.length > 0
+                                          ? party.selectedServicesList.map((s) => s.name).join(" + ")
+                                          : "Cleaning / Add-on")
+                                      : "લાગુ નથી (₹0)"}
+                                  </span>
+                                </div>
+
+                                {/* 4. Caution Deposit */}
                                 {(() => {
                                   const depInfo = getDepositStatusInfo(party.depositStatus);
                                   return (
                                     <div className="flex flex-col justify-between">
-                                      <div className="flex items-center justify-between">
+                                      <div className="flex items-center justify-between gap-1">
                                         <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                          ૩. ડિપોઝિટ (Deposit)
+                                          ૪. ડિપોઝિટ
                                         </span>
                                         <span
                                           className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold border ${depInfo.badgeClass}`}
@@ -1704,16 +1723,16 @@ function AdminPaymentStatusContent() {
                                   );
                                 })()}
 
-                                {/* 4. Net (After Deposit) */}
-                                <div className="bg-amber-100/60 p-2 rounded-lg border border-amber-200/80">
+                                {/* 5. Net (After Services & Deposit) */}
+                                <div className="col-span-2 sm:col-span-1 bg-amber-100/60 p-2 rounded-lg border border-amber-200/80">
                                   <span className="text-[10px] font-black text-amber-900 uppercase tracking-wider block">
-                                    ૪. ચુકવવાપાત્ર નેટ (Net)
+                                    ૫. ચુકવવાપાત્ર નેટ (Net)
                                   </span>
                                   <span className="text-base sm:text-lg font-black text-amber-950 tabular-nums">
                                     ₹{party.net.toLocaleString("en-IN")}
                                   </span>
                                   <span className="text-[10px] text-amber-800 font-bold block">
-                                    ભાડું + ડિપોઝિટ
+                                    ભાડું + સેવા + ડિપોઝિટ
                                   </span>
                                 </div>
                               </div>
@@ -1778,9 +1797,7 @@ function AdminPaymentStatusContent() {
                                     <span>બુક કરેલ સુવિધાઓ ({party.bookings.length}):</span>
                                   </span>
                                   <span className="text-[11px] font-bold text-slate-600">
-                                    {party.servicesAmount > 0
-                                      ? `સુવિધા: ₹${party.facilityRentTotal.toLocaleString("en-IN")} + સેવાઓ: ₹${party.servicesAmount.toLocaleString("en-IN")}`
-                                      : `કુલ સુવિધા ભાડું: ₹${party.total.toLocaleString("en-IN")}`}
+                                    કુલ સુવિધા ભાડું: ₹{party.facilityRentTotal.toLocaleString("en-IN")}
                                   </span>
                                 </div>
 
@@ -1798,6 +1815,19 @@ function AdminPaymentStatusContent() {
                                           <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-50 text-amber-900 border border-amber-200 font-bold">
                                             {b.bookingNumber}
                                           </span>
+                                          {isCleaningServiceEligibleFacility(b.facility) && (
+                                            <span
+                                              className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${
+                                                party.servicesAmount > 0 || Number(b.servicesAmount || 0) > 0
+                                                  ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                                                  : "bg-slate-100 text-slate-600 border-slate-200"
+                                              }`}
+                                            >
+                                              {party.servicesAmount > 0 || Number(b.servicesAmount || 0) > 0
+                                                ? "✨ Cleaning Service: Yes"
+                                                : "Cleaning Service: No"}
+                                            </span>
+                                          )}
                                         </div>
                                         <div className="flex items-center gap-3 text-[11px] text-slate-500 flex-wrap">
                                           <span className="flex items-center gap-1">
@@ -1831,40 +1861,6 @@ function AdminPaymentStatusContent() {
                                       </div>
                                     </div>
                                   ))}
-
-                                  {party.servicesAmount > 0 && (
-                                    <div className="p-3 bg-amber-50/40 hover:bg-amber-50/70 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                      <div className="space-y-1">
-                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                          <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                          <span className="text-xs font-bold text-amber-950">
-                                            વધારાની / સફાઈ સેવાઓ (Additional Services)
-                                          </span>
-                                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-200">
-                                            વૈકલ્પિક સેવા
-                                          </span>
-                                        </div>
-                                        {party.selectedServicesList.length > 0 && (
-                                          <div className="flex flex-wrap gap-1.5">
-                                            {party.selectedServicesList.map((srv, sIdx) => (
-                                              <span
-                                                key={srv.code || sIdx}
-                                                className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white text-amber-900 border border-amber-200"
-                                              >
-                                                {srv.name} (₹{srv.price.toLocaleString("en-IN")})
-                                              </span>
-                                            ))}
-                                          </div>
-                                        )}
-                                      </div>
-
-                                      <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
-                                        <span className="text-xs font-black text-amber-900 tabular-nums font-mono">
-                                          +₹{party.servicesAmount.toLocaleString("en-IN")}
-                                        </span>
-                                      </div>
-                                    </div>
-                                  )}
                                 </div>
                               </div>
 

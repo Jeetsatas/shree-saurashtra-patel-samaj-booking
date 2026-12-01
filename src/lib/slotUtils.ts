@@ -908,6 +908,22 @@ export function getStandardFacilityRate(
   return rate;
 }
 
+export function isCleaningServiceEligibleFacility(
+  fac?: { code?: string | null; name?: string | null } | null
+): boolean {
+  if (!fac) return false;
+  const code = (fac.code || "").toUpperCase();
+  const name = (fac.name || "").toLowerCase();
+  return (
+    code === "PLOT-OUTSIDE" ||
+    code === "HALL-MULTIPURPOSE" ||
+    code === "HALL-GROUND-FLOOR" ||
+    name.includes("outside party plot") ||
+    name.includes("multipurpose hall") ||
+    name.includes("ground floor hall")
+  );
+}
+
 /**
  * Calculates standard event deposit. If major facility (Halls, Party Plot, Dormitories)
  * is booked, event caution deposit is standard ₹25,000.

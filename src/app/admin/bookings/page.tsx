@@ -31,6 +31,7 @@ import {
   AC_ROOMS_RATES,
   getFacilityCapacityText,
   getFacilitySubOptions,
+  isCleaningServiceEligibleFacility,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -324,6 +325,8 @@ function BookingsManagementContent() {
     paymentRefNo: "",
     status: "CONFIRMED",
     groundHallOption: "NON_AC" as "AC" | "NON_AC",
+    selectedServices: [] as string[],
+    servicesAmount: 0,
   });
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState("");
@@ -1330,12 +1333,20 @@ function BookingsManagementContent() {
     return Math.round((totalFacilityRent * currentDiscountPercent) / 100);
   }, [totalFacilityRent, currentDiscountPercent]);
 
+  const hasEligibleCleaningFacility = useMemo(() => {
+    return bookingItems.some((item) => {
+      const fac = facilities.find((f) => f.id === item.facilityId);
+      return isCleaningServiceEligibleFacility(fac);
+    });
+  }, [bookingItems, facilities]);
+
   const totalServicesAmount = useMemo(() => {
+    if (!hasEligibleCleaningFacility) return 0;
     return formData.selectedServices.reduce((acc, code) => {
       const s = services.find((srv) => srv.code === code);
       return acc + (s?.price || 0);
     }, 0);
-  }, [formData.selectedServices, services]);
+  }, [formData.selectedServices, services, hasEligibleCleaningFacility]);
 
   const totalDepositAmount = useMemo(() => {
     const uniqueFacilityIds = Array.from(new Set(bookingItems.map((it) => it.facilityId)));
@@ -1426,10 +1437,12 @@ function BookingsManagementContent() {
     setCreating(true);
     setCreateError("");
 
-    const selectedServiceObjs = formData.selectedServices.map((code) => {
-      const s = services.find((srv) => srv.code === code);
-      return { name: s?.name || code, code, price: s?.price || 0 };
-    });
+    const selectedServiceObjs = hasEligibleCleaningFacility
+      ? formData.selectedServices.map((code) => {
+          const s = services.find((srv) => srv.code === code);
+          return { name: s?.name || code, code, price: s?.price || 0 };
+        })
+      : [];
 
     const preparedItems = bookingItems.map((item, idx) => ({
       facilityId: item.facilityId,
@@ -1582,6 +1595,16 @@ function BookingsManagementContent() {
     const bFacAmt = Number(b.facilityAmount ?? b.totalAmount ?? 0);
     const bTotalAmt = Number(b.totalAmount ?? b.facilityAmount ?? 0);
     const bDepositAmt = Number(b.depositAmount !== undefined && b.depositAmount !== null ? b.depositAmount : (b.facility?.cautionDeposit || 25000));
+    const bServicesAmt = Number(b.servicesAmount || 0);
+    let parsedServiceCodes: string[] = [];
+    try {
+      const raw = typeof b.selectedServices === "string" ? JSON.parse(b.selectedServices) : b.selectedServices;
+      if (Array.isArray(raw)) {
+        parsedServiceCodes = raw
+          .filter((s: any) => s && s.code && s.code !== "HALL_OPTION_AC" && s.code !== "HALL_OPTION_NON_AC")
+          .map((s: any) => s.code);
+      }
+    } catch {}
 
     setEditFormData({
       customerName: b.customerName || "",
@@ -1602,6 +1625,8 @@ function BookingsManagementContent() {
       paymentRefNo: b.paymentRefNo || "",
       status: b.status || "CONFIRMED",
       groundHallOption: initialGroundHallOpt,
+      selectedServices: parsedServiceCodes,
+      servicesAmount: bServicesAmt,
     });
     setEditError("");
     setEditSuccess("");
@@ -1631,6 +1656,28 @@ function BookingsManagementContent() {
       idsToUpdate = Array.from(new Set([editingBooking.id, ...relatedBookings.map((r) => r.id)]));
     }
 
+    const targetEditFac = facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility;
+    const isEligibleForCleaning = isCleaningServiceEligibleFacility(targetEditFac);
+    const editSelectedServiceObjs: Array<{ code: string; name: string; price: number }> = isEligibleForCleaning
+      ? editFormData.selectedServices.map((code) => {
+          const srv = services.find((s) => s.code === code);
+          return {
+            code,
+            name: srv?.name || code,
+            price: Number(srv?.price || 0),
+          };
+        })
+      : [];
+    if (isGroundFloorHall(targetEditFac)) {
+      const optLabel = editFormData.groundHallOption === "AC" ? "AC" : "Non-AC";
+      editSelectedServiceObjs.push({
+        code: editFormData.groundHallOption === "AC" ? "HALL_OPTION_AC" : "HALL_OPTION_NON_AC",
+        name: `Ground Floor Hall (${optLabel})`,
+        price: 0,
+      });
+    }
+    const finalEditServicesAmount = isEligibleForCleaning ? Number(editFormData.servicesAmount || 0) : 0;
+
     try {
       const res = await fetch("/api/bookings", {
         method: "PUT",
@@ -1647,6 +1694,8 @@ function BookingsManagementContent() {
           facilityId: editFormData.facilityId,
           facilityAmount: Number(editFormData.facilityAmount),
           depositAmount: Number(editFormData.depositAmount),
+          selectedServices: editSelectedServiceObjs,
+          servicesAmount: finalEditServicesAmount,
           totalAmount: Number(editFormData.totalAmount),
           startDate: editFormData.startDate,
           slot: editFormData.slot.trim(),
@@ -1688,6 +1737,8 @@ function BookingsManagementContent() {
                 facility: updatedFac,
                 facilityAmount: Number(editFormData.facilityAmount),
                 depositAmount: Number(editFormData.depositAmount),
+                selectedServices: JSON.stringify(editSelectedServiceObjs),
+                servicesAmount: finalEditServicesAmount,
                 totalAmount: Number(editFormData.totalAmount),
                 startDate: editFormData.startDate,
                 slot: editFormData.slot.trim(),
@@ -2813,23 +2864,38 @@ function BookingsManagementContent() {
                             <tbody className="divide-y divide-slate-100">
                               {activeParty.bookings.map((b) => (
                                 <tr key={b.id} className="hover:bg-slate-50/70 transition">
-                                  <td className="py-2.5 px-3">
-                                    <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                                      <span>{b.facility?.name}</span>
-                                      {isGroundFloorHall(b.facility) && (
-                                        <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${
-                                          getBookingGroundHallOption(b) === "AC"
-                                            ? "bg-blue-50 text-blue-700 border-blue-200"
-                                            : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                        }`}>
-                                          {getBookingGroundHallOption(b) === "AC" ? "AC" : "Non-AC"}
+                                    <td className="py-2.5 px-3">
+                                      <div className="font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                                        <span>{b.facility?.name}</span>
+                                        {isGroundFloorHall(b.facility) && (
+                                          <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${
+                                            getBookingGroundHallOption(b) === "AC"
+                                              ? "bg-blue-50 text-blue-700 border-blue-200"
+                                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                          }`}>
+                                            {getBookingGroundHallOption(b) === "AC" ? "AC" : "Non-AC"}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                        <span className="text-[10px] font-mono text-amber-800">
+                                          {b.bookingNumber} {b.facility?.code ? `• ${b.facility.code}` : ""}
                                         </span>
-                                      )}
-                                    </div>
-                                    <div className="text-[10px] font-mono text-amber-800">
-                                      {b.bookingNumber} {b.facility?.code ? `• ${b.facility.code}` : ""}
-                                    </div>
-                                  </td>
+                                        {isCleaningServiceEligibleFacility(b.facility) && (
+                                          <span
+                                            className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${
+                                              activeParty.servicesAmount > 0 || Number(b.servicesAmount || 0) > 0
+                                                ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                                                : "bg-slate-100 text-slate-600 border-slate-200"
+                                            }`}
+                                          >
+                                            {activeParty.servicesAmount > 0 || Number(b.servicesAmount || 0) > 0
+                                              ? "✨ Cleaning Service: Yes"
+                                              : "Cleaning Service: No"}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
                                   <td className="py-2.5 px-3 whitespace-nowrap font-medium text-slate-700">
                                     📅 {new Date(b.startDate).toLocaleDateString("en-IN", {
                                       day: "numeric",
@@ -2869,72 +2935,34 @@ function BookingsManagementContent() {
                                   </td>
                                 </tr>
                               ))}
-                              {activeParty.servicesAmount > 0 && (
-                                <tr className="bg-amber-50/40 hover:bg-amber-50/70 transition">
-                                  <td className="py-2.5 px-3">
-                                    <div className="font-bold text-amber-950 flex items-center gap-1.5">
-                                      <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                      <span>વધારાની / સફાઈ સેવાઓ (Additional Services)</span>
-                                    </div>
-                                    {activeParty.selectedServicesList.length > 0 && (
-                                      <div className="flex flex-wrap gap-1 mt-1">
-                                        {activeParty.selectedServicesList.map((srv, sIdx) => (
-                                          <span
-                                            key={srv.code || sIdx}
-                                            className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white text-amber-900 border border-amber-200"
-                                          >
-                                            {srv.name} (₹{srv.price.toLocaleString("en-IN")})
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </td>
-                                  <td className="py-2.5 px-3 whitespace-nowrap font-medium text-slate-500 text-[11px]">
-                                    સમગ્ર બુકિંગ
-                                  </td>
-                                  <td className="py-2.5 px-3">
-                                    <span className="font-bold text-amber-800 bg-amber-100/80 border border-amber-200 px-2 py-0.5 rounded-md inline-block text-[10px]">
-                                      વૈકલ્પિક સેવા (Add-on)
-                                    </span>
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right font-mono font-black text-amber-900 whitespace-nowrap tabular-nums">
-                                    +₹{activeParty.servicesAmount.toLocaleString("en-IN")}
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right text-[10px] text-slate-400">
-                                    —
-                                  </td>
-                                </tr>
-                              )}
                             </tbody>
                           </table>
                         </div>
                       </div>
 
-                      {/* 4. FINANCIAL SUMMARY GRID: Total, Discount, Deposit, Net */}
+                      {/* 4. FINANCIAL SUMMARY GRID: Rent, Discount, Services, Deposit, Net */}
                       <div className="p-4 sm:px-5 bg-white">
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-xl bg-slate-50/90 border border-amber-200">
-                          {/* 1. Total Base Rent */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 p-3 rounded-xl bg-slate-50/90 border border-amber-200">
+                          {/* 1. Facility Base Rent */}
                           <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs">
                             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                              ૧. કુલ મૂળ રકમ (Total)
+                              ૧. સુવિધા ભાડું (Rent)
                             </span>
                             <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums block mt-0.5">
-                              ₹{activeParty.total.toLocaleString("en-IN")}
+                              ₹{activeParty.facilityRentTotal.toLocaleString("en-IN")}
                             </span>
                             <span className="text-[10px] text-slate-500 block mt-0.5">
-                              {activeParty.servicesAmount > 0
-                                ? `ભાડું: ₹${activeParty.facilityRentTotal.toLocaleString("en-IN")} + સેવાઓ: ₹${activeParty.servicesAmount.toLocaleString("en-IN")}`
-                                : `${activeParty.bookings.length} સુવિધા સ્લોટ્સ`}
+                              {activeParty.bookings.length} સુવિધા સ્લોટ્સ
                             </span>
                           </div>
 
-                          {/* 2. Total with Discount */}
+                          {/* 2. Rent After Discount */}
                           <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs">
                             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
                               ૨. ડિસ્કાઉન્ટ બાદ ભાડું
                             </span>
                             <span className="text-base sm:text-lg font-black text-blue-900 tabular-nums block mt-0.5">
-                              ₹{activeParty.totalWithDiscount.toLocaleString("en-IN")}
+                              ₹{Math.max(0, activeParty.facilityRentTotal - activeParty.discountAmount).toLocaleString("en-IN")}
                             </span>
                             <span className="text-[10px] text-blue-600 block mt-0.5">
                               {activeParty.discountAmount > 0
@@ -2943,10 +2971,27 @@ function BookingsManagementContent() {
                             </span>
                           </div>
 
-                          {/* 3. Caution Deposit (BEFORE NET!) */}
+                          {/* 3. Cleaning & Optional Services */}
+                          <div className={`p-2.5 rounded-xl border shadow-2xs ${activeParty.servicesAmount > 0 ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-slate-200"}`}>
+                            <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
+                              ૩. ✨ સફાઈ / સેવાઓ
+                            </span>
+                            <span className="text-base sm:text-lg font-black text-emerald-950 tabular-nums block mt-0.5">
+                              ₹{activeParty.servicesAmount.toLocaleString("en-IN")}
+                            </span>
+                            <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5 truncate" title={activeParty.selectedServicesList.map((s) => s.name).join(", ")}>
+                              {activeParty.servicesAmount > 0
+                                ? (activeParty.selectedServicesList.length > 0
+                                    ? activeParty.selectedServicesList.map((s) => s.name).join(" + ")
+                                    : "Cleaning / Add-on")
+                                : "લાગુ નથી (₹0)"}
+                            </span>
+                          </div>
+
+                          {/* 4. Caution Deposit */}
                           <div className="bg-amber-50/90 p-2.5 rounded-xl border-2 border-amber-300 shadow-2xs">
                             <span className="text-[10px] font-black text-amber-900 uppercase tracking-wider block">
-                              ૩. 🛡️ ડિપોઝિટ (Deposit)
+                              ૪. 🛡️ ડિપોઝિટ (Deposit)
                             </span>
                             <span className="text-base sm:text-lg font-black text-amber-950 tabular-nums block mt-0.5">
                               ₹{activeParty.deposit.toLocaleString("en-IN")}
@@ -2956,16 +3001,16 @@ function BookingsManagementContent() {
                             </span>
                           </div>
 
-                          {/* 4. Net (After Deposit) */}
-                          <div className="bg-gradient-to-br from-amber-100 via-amber-200/80 to-amber-300/60 p-2.5 rounded-xl border-2 border-amber-400 shadow-xs">
+                          {/* 5. Net (After Services & Deposit) */}
+                          <div className="col-span-2 sm:col-span-1 bg-gradient-to-br from-amber-100 via-amber-200/80 to-amber-300/60 p-2.5 rounded-xl border-2 border-amber-400 shadow-xs">
                             <span className="text-[10px] font-black text-amber-950 uppercase tracking-wider block">
-                              ૪. ચૂકવવાપાત્ર નેટ (Net)
+                              ૫. ચૂકવવાપાત્ર નેટ (Net)
                             </span>
                             <span className="text-base sm:text-lg font-black text-red-950 tabular-nums block mt-0.5">
                               ₹{activeParty.net.toLocaleString("en-IN")}
                             </span>
                             <span className="text-[10px] text-amber-900 font-bold block mt-0.5">
-                              ભાડું + ડિપોઝિટ
+                              ભાડું + સેવા + ડિપોઝિટ
                             </span>
                           </div>
                         </div>
@@ -3676,12 +3721,16 @@ function BookingsManagementContent() {
                       onChange={(e) => {
                         const newFacId = e.target.value;
                         const selFac = facilities.find((f) => f.id === newFacId);
+                        const eligible = isCleaningServiceEligibleFacility(selFac);
+                        const nextServAmt = eligible ? Number(editFormData.servicesAmount || 0) : 0;
                         setEditFormData({
                           ...editFormData,
                           facilityId: newFacId,
+                          selectedServices: eligible ? editFormData.selectedServices : [],
+                          servicesAmount: nextServAmt,
                           ...(selFac && {
                             facilityAmount: selFac.basePrice,
-                            totalAmount: selFac.basePrice,
+                            totalAmount: Math.max(0, selFac.basePrice + nextServAmt - Number(editingBooking?.discountAmount || 0)),
                           }),
                         });
                       }}
@@ -3714,7 +3763,7 @@ function BookingsManagementContent() {
                           setEditFormData({
                             ...editFormData,
                             facilityAmount: val,
-                            totalAmount: val,
+                            totalAmount: Math.max(0, val + Number(editFormData.servicesAmount || 0) - Number(editingBooking?.discountAmount || 0)),
                           });
                         }}
                         className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono font-black text-slate-950 text-sm shadow-2xs bg-white"
@@ -3749,6 +3798,70 @@ function BookingsManagementContent() {
                       />
                     </div>
                   </div>
+
+                  {/* Cleaning & Optional Services (Only for Outside Party Plot, Multipurpose Hall, Ground Floor Hall) */}
+                  {isCleaningServiceEligibleFacility(
+                    facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility
+                  ) && (
+                    <div className="sm:col-span-2 bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 space-y-2">
+                      <div className="flex items-center justify-between flex-wrap gap-1">
+                        <span className="text-[11px] font-extrabold text-emerald-950 flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>સફાઈ અને વધારાની સેવાઓ (Cleaning & Optional Services)</span>
+                        </span>
+                        <span className="text-[11px] font-mono font-black text-emerald-800 bg-white px-2 py-0.5 rounded-md border border-emerald-200">
+                          સેવા રકમ: +₹{Number(editFormData.servicesAmount || 0).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        {services.map((srv) => {
+                          const isChecked = editFormData.selectedServices.includes(srv.code);
+                          return (
+                            <label
+                              key={srv.id}
+                              className={`flex items-center justify-between p-2 rounded-xl border cursor-pointer transition ${
+                                isChecked
+                                  ? "bg-emerald-100/70 border-emerald-400 font-bold text-emerald-950"
+                                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => {
+                                    const nextCodes = isChecked
+                                      ? editFormData.selectedServices.filter((c) => c !== srv.code)
+                                      : [...editFormData.selectedServices, srv.code];
+                                    const nextServAmt = nextCodes.reduce((sum, code) => {
+                                      const sObj = services.find((item) => item.code === code);
+                                      return sum + Number(sObj?.price || 0);
+                                    }, 0);
+                                    setEditFormData({
+                                      ...editFormData,
+                                      selectedServices: nextCodes,
+                                      servicesAmount: nextServAmt,
+                                      totalAmount: Math.max(
+                                        0,
+                                        Number(editFormData.facilityAmount || 0) +
+                                          nextServAmt -
+                                          Number(editingBooking?.discountAmount || 0)
+                                      ),
+                                    });
+                                  }}
+                                  className="rounded text-emerald-700 focus:ring-emerald-600 cursor-pointer"
+                                />
+                                <span>{srv.name}</span>
+                              </div>
+                              <span className="font-mono font-bold text-slate-900">
+                                +₹{Number(srv.price || 0).toLocaleString("en-IN")}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Event Date Input */}
                   <div>
@@ -5621,40 +5734,42 @@ function BookingsManagementContent() {
                       )}
                     </div>
 
-                    {/* SECTION 4: Add-on Services: Cleaning & Waste Collection */}
-                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
-                      <span className="text-xs font-bold text-slate-800 flex items-center">
-                        <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-600" />
-                        ૪. વધારાની સેવાઓ (Optional Add-on Trust Services):
-                      </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                        {services.map((srv) => {
-                          const isChecked = formData.selectedServices.includes(srv.code);
-                          return (
-                            <label
-                              key={srv.id}
-                              className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition ${isChecked
-                                ? "bg-amber-100/60 border-amber-300 font-bold text-amber-950"
-                                : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100/50"
-                                }`}
-                            >
-                              <div className="flex items-center space-x-2">
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => handleServiceToggle(srv.code)}
-                                  className="rounded text-red-800 focus:ring-red-700 cursor-pointer"
-                                />
-                                <span>{srv.name}</span>
-                              </div>
-                              <span className="text-slate-900 font-extrabold">
-                                + ₹{srv.price.toLocaleString("en-IN")}
-                              </span>
-                            </label>
-                          );
-                        })}
+                    {/* SECTION 4: Add-on Services: Cleaning & Waste Collection (Only for Plot, Multipurpose Hall, Ground Floor Hall) */}
+                    {hasEligibleCleaningFacility && (
+                      <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
+                        <span className="text-xs font-bold text-slate-800 flex items-center">
+                          <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-600" />
+                          ૪. વધારાની સેવાઓ (Optional Add-on Trust Services):
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          {services.map((srv) => {
+                            const isChecked = formData.selectedServices.includes(srv.code);
+                            return (
+                              <label
+                                key={srv.id}
+                                className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition ${isChecked
+                                  ? "bg-amber-100/60 border-amber-300 font-bold text-amber-950"
+                                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100/50"
+                                  }`}
+                              >
+                                <div className="flex items-center space-x-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => handleServiceToggle(srv.code)}
+                                    className="rounded text-red-800 focus:ring-red-700 cursor-pointer"
+                                  />
+                                  <span>{srv.name}</span>
+                                </div>
+                                <span className="text-slate-900 font-extrabold">
+                                  + ₹{srv.price.toLocaleString("en-IN")}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {/* SECTION 5: Non-Stackable Discount Rules */}
                     <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200 space-y-3">
