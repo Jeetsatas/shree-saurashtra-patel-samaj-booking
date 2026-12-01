@@ -63,6 +63,7 @@ import {
   getCleanPartyName,
   getPartyIndexLetter,
   isCleaningServiceEligibleFacility,
+  getBookingCleaningStatus,
 } from "@/lib/slotUtils";
 
 // Helper: Payment status label & badge
@@ -1655,7 +1656,7 @@ function AdminPaymentStatusContent() {
                                 </div>
 
                                 {/* 3. Cleaning & Optional Services */}
-                                <div className={`p-2 rounded-lg border ${party.servicesAmount > 0 ? "bg-emerald-50/80 border-emerald-200" : "bg-white/60 border-slate-200/70"}`}>
+                                <div className={`p-2 rounded-lg border ${party.cleaningDaysCount > 0 || party.servicesAmount > 0 ? "bg-emerald-50/80 border-emerald-200" : "bg-white/60 border-slate-200/70"}`}>
                                   <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
                                     ૩. ✨ સફાઈ / સેવાઓ
                                   </span>
@@ -1666,12 +1667,19 @@ function AdminPaymentStatusContent() {
                                     className="text-[10px] text-emerald-700 font-semibold block truncate"
                                     title={party.selectedServicesList.map((s) => s.name).join(", ")}
                                   >
-                                    {party.servicesAmount > 0
-                                      ? (party.selectedServicesList.length > 0
-                                          ? party.selectedServicesList.map((s) => s.name).join(" + ")
-                                          : "Cleaning / Add-on")
-                                      : "લાગુ નથી (₹0)"}
+                                    {party.cleaningDaysCount > 0
+                                      ? party.waivedCleaningDaysCount > 0
+                                        ? `${party.cleaningDaysCount} દિવસ (${party.waivedCleaningDaysCount} દિવસ માફી)`
+                                        : `${party.cleaningDaysCount} દિવસ સફાઈ સેવા`
+                                      : party.servicesAmount > 0
+                                        ? "Cleaning / Add-on"
+                                        : "લાગુ નથી (₹0)"}
                                   </span>
+                                  {party.waivedServicesAmount > 0 && (
+                                    <span className="text-[9px] font-bold text-purple-800 block">
+                                      માફી: -₹{party.waivedServicesAmount.toLocaleString("en-IN")}
+                                    </span>
+                                  )}
                                 </div>
 
                                 {/* 4. Caution Deposit */}
@@ -1815,19 +1823,26 @@ function AdminPaymentStatusContent() {
                                           <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-50 text-amber-900 border border-amber-200 font-bold">
                                             {b.bookingNumber}
                                           </span>
-                                          {isCleaningServiceEligibleFacility(b.facility) && (
-                                            <span
-                                              className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${
-                                                party.servicesAmount > 0 || Number(b.servicesAmount || 0) > 0
-                                                  ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                                                  : "bg-slate-100 text-slate-600 border-slate-200"
-                                              }`}
-                                            >
-                                              {party.servicesAmount > 0 || Number(b.servicesAmount || 0) > 0
-                                                ? "✨ Cleaning Service: Yes"
-                                                : "Cleaning Service: No"}
-                                            </span>
-                                          )}
+                                          {isCleaningServiceEligibleFacility(b.facility) && (() => {
+                                            const cleanInfo = getBookingCleaningStatus(b);
+                                            return (
+                                              <span
+                                                className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${
+                                                  cleanInfo.isWaived
+                                                    ? "bg-purple-50 text-purple-800 border-purple-300"
+                                                    : cleanInfo.hasCleaning
+                                                    ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                                                    : "bg-slate-100 text-slate-600 border-slate-200"
+                                                }`}
+                                              >
+                                                {cleanInfo.isWaived
+                                                  ? "✨ Cleaning Service: Yes (માફી / ₹0)"
+                                                  : cleanInfo.hasCleaning
+                                                  ? `✨ Cleaning Service: Yes (₹${cleanInfo.chargedAmount.toLocaleString("en-IN")})`
+                                                  : "Cleaning Service: No"}
+                                              </span>
+                                            );
+                                          })()}
                                         </div>
                                         <div className="flex items-center gap-3 text-[11px] text-slate-500 flex-wrap">
                                           <span className="flex items-center gap-1">

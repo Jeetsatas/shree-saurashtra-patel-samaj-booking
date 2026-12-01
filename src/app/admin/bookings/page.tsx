@@ -32,6 +32,7 @@ import {
   getFacilityCapacityText,
   getFacilitySubOptions,
   isCleaningServiceEligibleFacility,
+  getBookingCleaningStatus,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -328,6 +329,9 @@ function BookingsManagementContent() {
     selectedServices: [] as string[],
     servicesAmount: 0,
   });
+  const [editPartyCleaningMap, setEditPartyCleaningMap] = useState<
+    Record<string, { selectedCodes: string[]; waived: boolean }>
+  >({});
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState("");
   const [editSuccess, setEditSuccess] = useState("");
@@ -1606,6 +1610,25 @@ function BookingsManagementContent() {
       }
     } catch {}
 
+    // Initialize day-wise cleaning map across all eligible bookings in this party
+    const initCleaningMap: Record<string, { selectedCodes: string[]; waived: boolean }> = {};
+    for (const item of [b, ...related]) {
+      if (isCleaningServiceEligibleFacility(item.facility)) {
+        const cleanInfo = getBookingCleaningStatus(item);
+        const codes =
+          cleanInfo.serviceCodes.length > 0
+            ? cleanInfo.serviceCodes
+            : cleanInfo.chargedAmount > 0 && services[0]?.code
+              ? [services[0].code]
+              : [];
+        initCleaningMap[item.id] = {
+          selectedCodes: codes,
+          waived: cleanInfo.isWaived,
+        };
+      }
+    }
+    setEditPartyCleaningMap(initCleaningMap);
+
     setEditFormData({
       customerName: b.customerName || "",
       customerPhone: b.customerPhone || "",
@@ -1656,18 +1679,44 @@ function BookingsManagementContent() {
       idsToUpdate = Array.from(new Set([editingBooking.id, ...relatedBookings.map((r) => r.id)]));
     }
 
-    const targetEditFac = facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility;
-    const isEligibleForCleaning = isCleaningServiceEligibleFacility(targetEditFac);
-    const editSelectedServiceObjs: Array<{ code: string; name: string; price: number }> = isEligibleForCleaning
-      ? editFormData.selectedServices.map((code) => {
-          const srv = services.find((s) => s.code === code);
+    const allPartyBookings = [editingBooking, ...relatedBookings];
+    const perBookingServices = allPartyBookings
+      .filter((item) => {
+        const fac = item.id === editingBooking.id
+          ? (facilities.find((f) => f.id === editFormData.facilityId) || item.facility)
+          : item.facility;
+        return isCleaningServiceEligibleFacility(fac);
+      })
+      .map((item) => {
+        const entry = editPartyCleaningMap[item.id] || { selectedCodes: [], waived: false };
+        const origTotal = entry.selectedCodes.reduce((sum, code) => {
+          const sObj = services.find((s) => s.code === code);
+          return sum + Number(sObj?.price || 0);
+        }, 0);
+        const sAmt = entry.waived ? 0 : origTotal;
+        const servObjs = entry.selectedCodes.map((code) => {
+          const sObj = services.find((s) => s.code === code);
+          const origPrice = Number(sObj?.price || 0);
           return {
             code,
-            name: srv?.name || code,
-            price: Number(srv?.price || 0),
+            name: sObj?.name || code,
+            price: entry.waived ? 0 : origPrice,
+            originalPrice: origPrice,
+            waived: entry.waived,
           };
-        })
-      : [];
+        });
+        return {
+          id: item.id,
+          selectedServices: servObjs,
+          servicesAmount: sAmt,
+        };
+      });
+
+    const targetEditFac = facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility;
+    const isEligibleForCleaning = isCleaningServiceEligibleFacility(targetEditFac);
+    const primaryPerEntry = perBookingServices.find((p) => p.id === editingBooking.id);
+    const editSelectedServiceObjs: Array<{ code: string; name: string; price: number; originalPrice?: number; waived?: boolean }> =
+      isEligibleForCleaning && primaryPerEntry ? [...primaryPerEntry.selectedServices] : [];
     if (isGroundFloorHall(targetEditFac)) {
       const optLabel = editFormData.groundHallOption === "AC" ? "AC" : "Non-AC";
       editSelectedServiceObjs.push({
@@ -1676,7 +1725,7 @@ function BookingsManagementContent() {
         price: 0,
       });
     }
-    const finalEditServicesAmount = isEligibleForCleaning ? Number(editFormData.servicesAmount || 0) : 0;
+    const finalEditServicesAmount = isEligibleForCleaning && primaryPerEntry ? primaryPerEntry.servicesAmount : 0;
 
     try {
       const res = await fetch("/api/bookings", {
@@ -1696,6 +1745,7 @@ function BookingsManagementContent() {
           depositAmount: Number(editFormData.depositAmount),
           selectedServices: editSelectedServiceObjs,
           servicesAmount: finalEditServicesAmount,
+          perBookingServices,
           totalAmount: Number(editFormData.totalAmount),
           startDate: editFormData.startDate,
           slot: editFormData.slot.trim(),
@@ -2881,19 +2931,26 @@ function BookingsManagementContent() {
                                         <span className="text-[10px] font-mono text-amber-800">
                                           {b.bookingNumber} {b.facility?.code ? `• ${b.facility.code}` : ""}
                                         </span>
-                                        {isCleaningServiceEligibleFacility(b.facility) && (
-                                          <span
-                                            className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${
-                                              activeParty.servicesAmount > 0 || Number(b.servicesAmount || 0) > 0
-                                                ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                                                : "bg-slate-100 text-slate-600 border-slate-200"
-                                            }`}
-                                          >
-                                            {activeParty.servicesAmount > 0 || Number(b.servicesAmount || 0) > 0
-                                              ? "✨ Cleaning Service: Yes"
-                                              : "Cleaning Service: No"}
-                                          </span>
-                                        )}
+                                        {isCleaningServiceEligibleFacility(b.facility) && (() => {
+                                          const cleanInfo = getBookingCleaningStatus(b);
+                                          return (
+                                            <span
+                                              className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${
+                                                cleanInfo.isWaived
+                                                  ? "bg-purple-50 text-purple-800 border-purple-300"
+                                                  : cleanInfo.hasCleaning
+                                                  ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                                                  : "bg-slate-100 text-slate-600 border-slate-200"
+                                              }`}
+                                            >
+                                              {cleanInfo.isWaived
+                                                ? "✨ Cleaning Service: Yes (માફી / ₹0)"
+                                                : cleanInfo.hasCleaning
+                                                ? `✨ Cleaning Service: Yes (₹${cleanInfo.chargedAmount.toLocaleString("en-IN")})`
+                                                : "Cleaning Service: No"}
+                                            </span>
+                                          );
+                                        })()}
                                       </div>
                                     </td>
                                   <td className="py-2.5 px-3 whitespace-nowrap font-medium text-slate-700">
@@ -2972,7 +3029,7 @@ function BookingsManagementContent() {
                           </div>
 
                           {/* 3. Cleaning & Optional Services */}
-                          <div className={`p-2.5 rounded-xl border shadow-2xs ${activeParty.servicesAmount > 0 ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-slate-200"}`}>
+                          <div className={`p-2.5 rounded-xl border shadow-2xs ${activeParty.cleaningDaysCount > 0 || activeParty.servicesAmount > 0 ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-slate-200"}`}>
                             <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
                               ૩. ✨ સફાઈ / સેવાઓ
                             </span>
@@ -2980,12 +3037,19 @@ function BookingsManagementContent() {
                               ₹{activeParty.servicesAmount.toLocaleString("en-IN")}
                             </span>
                             <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5 truncate" title={activeParty.selectedServicesList.map((s) => s.name).join(", ")}>
-                              {activeParty.servicesAmount > 0
-                                ? (activeParty.selectedServicesList.length > 0
-                                    ? activeParty.selectedServicesList.map((s) => s.name).join(" + ")
-                                    : "Cleaning / Add-on")
-                                : "લાગુ નથી (₹0)"}
+                              {activeParty.cleaningDaysCount > 0
+                                ? activeParty.waivedCleaningDaysCount > 0
+                                  ? `${activeParty.cleaningDaysCount} દિવસ (${activeParty.waivedCleaningDaysCount} દિવસ માફી)`
+                                  : `${activeParty.cleaningDaysCount} દિવસ સફાઈ સેવા`
+                                : activeParty.servicesAmount > 0
+                                  ? "Cleaning / Add-on"
+                                  : "લાગુ નથી (₹0)"}
                             </span>
+                            {activeParty.waivedServicesAmount > 0 && (
+                              <span className="text-[9px] font-bold text-purple-800 block">
+                                માફી: -₹{activeParty.waivedServicesAmount.toLocaleString("en-IN")}
+                              </span>
+                            )}
                           </div>
 
                           {/* 4. Caution Deposit */}
@@ -3799,69 +3863,208 @@ function BookingsManagementContent() {
                     </div>
                   </div>
 
-                  {/* Cleaning & Optional Services (Only for Outside Party Plot, Multipurpose Hall, Ground Floor Hall) */}
-                  {isCleaningServiceEligibleFacility(
-                    facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility
-                  ) && (
-                    <div className="sm:col-span-2 bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 space-y-2">
-                      <div className="flex items-center justify-between flex-wrap gap-1">
-                        <span className="text-[11px] font-extrabold text-emerald-950 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-                          <span>સફાઈ અને વધારાની સેવાઓ (Cleaning & Optional Services)</span>
-                        </span>
-                        <span className="text-[11px] font-mono font-black text-emerald-800 bg-white px-2 py-0.5 rounded-md border border-emerald-200">
-                          સેવા રકમ: +₹{Number(editFormData.servicesAmount || 0).toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                        {services.map((srv) => {
-                          const isChecked = editFormData.selectedServices.includes(srv.code);
-                          return (
-                            <label
-                              key={srv.id}
-                              className={`flex items-center justify-between p-2 rounded-xl border cursor-pointer transition ${
-                                isChecked
-                                  ? "bg-emerald-100/70 border-emerald-400 font-bold text-emerald-950"
-                                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                              }`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => {
-                                    const nextCodes = isChecked
-                                      ? editFormData.selectedServices.filter((c) => c !== srv.code)
-                                      : [...editFormData.selectedServices, srv.code];
-                                    const nextServAmt = nextCodes.reduce((sum, code) => {
-                                      const sObj = services.find((item) => item.code === code);
-                                      return sum + Number(sObj?.price || 0);
-                                    }, 0);
-                                    setEditFormData({
-                                      ...editFormData,
-                                      selectedServices: nextCodes,
-                                      servicesAmount: nextServAmt,
-                                      totalAmount: Math.max(
-                                        0,
-                                        Number(editFormData.facilityAmount || 0) +
-                                          nextServAmt -
-                                          Number(editingBooking?.discountAmount || 0)
-                                      ),
-                                    });
-                                  }}
-                                  className="rounded text-emerald-700 focus:ring-emerald-600 cursor-pointer"
-                                />
-                                <span>{srv.name}</span>
+                  {/* Day-Wise Cleaning & Optional Services with Trustee Waiver (Only for Plot, Multipurpose Hall, Ground Floor Hall) */}
+                  {(() => {
+                    const eligibleEditBookings = [editingBooking, ...relatedBookings]
+                      .filter((item) => {
+                        const fac =
+                          item.id === editingBooking.id
+                            ? facilities.find((f) => f.id === editFormData.facilityId) || item.facility
+                            : item.facility;
+                        return isCleaningServiceEligibleFacility(fac);
+                      })
+                      .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
+
+                    if (eligibleEditBookings.length === 0) return null;
+
+                    let totalOrigCleaning = 0;
+                    let totalWaivedCleaning = 0;
+                    let totalChargedCleaning = 0;
+                    let activeCleaningDays = 0;
+
+                    for (const eb of eligibleEditBookings) {
+                      const entry = editPartyCleaningMap[eb.id] || { selectedCodes: [], waived: false };
+                      if (entry.selectedCodes.length > 0) {
+                        activeCleaningDays += 1;
+                        const dayOrig = entry.selectedCodes.reduce((sum, code) => {
+                          const sObj = services.find((item) => item.code === code);
+                          return sum + Number(sObj?.price || 0);
+                        }, 0);
+                        totalOrigCleaning += dayOrig;
+                        if (entry.waived) {
+                          totalWaivedCleaning += dayOrig;
+                        } else {
+                          totalChargedCleaning += dayOrig;
+                        }
+                      }
+                    }
+
+                    return (
+                      <div className="sm:col-span-2 bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 space-y-2.5">
+                        <div className="flex items-center justify-between flex-wrap gap-1.5 pb-1.5 border-b border-emerald-200/70">
+                          <span className="text-[11px] font-extrabold text-emerald-950 flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>દિવસ મુજબ સફાઈ સેવા અને માફી (Day-Wise Cleaning & Waiver)</span>
+                          </span>
+                          <span className="text-[11px] font-mono font-black text-emerald-800 bg-white px-2 py-0.5 rounded-md border border-emerald-200">
+                            કુલ ચાર્જ: +₹{totalChargedCleaning.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2">
+                          {eligibleEditBookings.map((eb, idx) => {
+                            const ebFac =
+                              eb.id === editingBooking.id
+                                ? facilities.find((f) => f.id === editFormData.facilityId) || eb.facility
+                                : eb.facility;
+                            const entry = editPartyCleaningMap[eb.id] || { selectedCodes: [], waived: false };
+                            const dayOrig = entry.selectedCodes.reduce((sum, code) => {
+                              const sObj = services.find((item) => item.code === code);
+                              return sum + Number(sObj?.price || 0);
+                            }, 0);
+                            const dateLabel = new Date(eb.startDate).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            });
+
+                            return (
+                              <div
+                                key={eb.id}
+                                className="bg-white rounded-xl border border-emerald-200/90 p-2.5 space-y-2 shadow-2xs"
+                              >
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900">
+                                      દિવસ {idx + 1}: {dateLabel}
+                                    </span>
+                                    <span className="text-xs font-bold text-slate-900">
+                                      {ebFac?.name}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-slate-500">
+                                      ({eb.bookingNumber})
+                                    </span>
+                                  </div>
+
+                                  {entry.selectedCodes.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextWaived = !entry.waived;
+                                        setEditPartyCleaningMap((prev) => ({
+                                          ...prev,
+                                          [eb.id]: { ...entry, waived: nextWaived },
+                                        }));
+                                        if (eb.id === editingBooking.id) {
+                                          const nextPrimaryAmt = nextWaived ? 0 : dayOrig;
+                                          setEditFormData((prev) => ({
+                                            ...prev,
+                                            servicesAmount: nextPrimaryAmt,
+                                            totalAmount: Math.max(
+                                              0,
+                                              Number(prev.facilityAmount || 0) +
+                                                nextPrimaryAmt -
+                                                Number(editingBooking?.discountAmount || 0)
+                                            ),
+                                          }));
+                                        }
+                                      }}
+                                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black border transition cursor-pointer ${
+                                        entry.waived
+                                          ? "bg-purple-100 text-purple-900 border-purple-300 hover:bg-purple-200"
+                                          : "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100"
+                                      }`}
+                                      title="ટ્રસ્ટી દ્વારા આ દિવસની સફાઈ રકમ માફ કરો (Waive)"
+                                    >
+                                      {entry.waived ? "✓ માફી આપેલ (Waived ₹0)" : "માફી આપો (Waive)"}
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                                  {services.map((srv) => {
+                                    const isChecked = entry.selectedCodes.includes(srv.code);
+                                    return (
+                                      <label
+                                        key={`${eb.id}-${srv.id}`}
+                                        className={`flex items-center justify-between p-2 rounded-lg border cursor-pointer transition ${
+                                          isChecked
+                                            ? entry.waived
+                                              ? "bg-purple-50/70 border-purple-300 font-bold text-purple-950"
+                                              : "bg-emerald-100/60 border-emerald-400 font-bold text-emerald-950"
+                                            : "bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100"
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-2">
+                                          <input
+                                            type="checkbox"
+                                            checked={isChecked}
+                                            onChange={() => {
+                                              const nextCodes = isChecked
+                                                ? entry.selectedCodes.filter((c) => c !== srv.code)
+                                                : [...entry.selectedCodes, srv.code];
+                                              const nextWaived = nextCodes.length === 0 ? false : entry.waived;
+                                              setEditPartyCleaningMap((prev) => ({
+                                                ...prev,
+                                                [eb.id]: { selectedCodes: nextCodes, waived: nextWaived },
+                                              }));
+                                              if (eb.id === editingBooking.id) {
+                                                const nextOrig = nextCodes.reduce((sum, code) => {
+                                                  const sObj = services.find((item) => item.code === code);
+                                                  return sum + Number(sObj?.price || 0);
+                                                }, 0);
+                                                const nextPrimaryAmt = nextWaived ? 0 : nextOrig;
+                                                setEditFormData((prev) => ({
+                                                  ...prev,
+                                                  selectedServices: nextCodes,
+                                                  servicesAmount: nextPrimaryAmt,
+                                                  totalAmount: Math.max(
+                                                    0,
+                                                    Number(prev.facilityAmount || 0) +
+                                                      nextPrimaryAmt -
+                                                      Number(editingBooking?.discountAmount || 0)
+                                                  ),
+                                                }));
+                                              }
+                                            }}
+                                            className="rounded text-emerald-700 focus:ring-emerald-600 cursor-pointer"
+                                          />
+                                          <span>{srv.name}</span>
+                                        </div>
+                                        <span className={`font-mono font-bold ${entry.waived && isChecked ? "line-through text-slate-400" : "text-slate-900"}`}>
+                                          +₹{Number(srv.price || 0).toLocaleString("en-IN")}
+                                        </span>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
                               </div>
-                              <span className="font-mono font-bold text-slate-900">
-                                +₹{Number(srv.price || 0).toLocaleString("en-IN")}
+                            );
+                          })}
+                        </div>
+
+                        {/* Day-Wise Summary & Waiver Breakdown */}
+                        <div className="bg-white/90 rounded-lg border border-emerald-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <span className="font-bold text-slate-700">
+                              સફાઈ દિવસો: <strong className="text-emerald-900">{activeCleaningDays} દિવસ</strong>
+                            </span>
+                            <span className="font-bold text-slate-700">
+                              મૂળ રકમ: <strong className="font-mono">₹{totalOrigCleaning.toLocaleString("en-IN")}</strong>
+                            </span>
+                            {totalWaivedCleaning > 0 && (
+                              <span className="font-black text-purple-800 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                                માફી (Waiver): -₹{totalWaivedCleaning.toLocaleString("en-IN")}
                               </span>
-                            </label>
-                          );
-                        })}
+                            )}
+                          </div>
+                          <span className="font-black text-emerald-950 font-mono">
+                            અંતિમ સફાઈ ચાર્જ: ₹{totalChargedCleaning.toLocaleString("en-IN")}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Event Date Input */}
                   <div>

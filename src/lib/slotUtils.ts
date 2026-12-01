@@ -924,6 +924,45 @@ export function isCleaningServiceEligibleFacility(
   );
 }
 
+export function getBookingCleaningStatus(b: any): {
+  hasCleaning: boolean;
+  isWaived: boolean;
+  chargedAmount: number;
+  originalAmount: number;
+  serviceNames: string[];
+  serviceCodes: string[];
+} {
+  let parsedServices: any[] = [];
+  if (b?.selectedServices) {
+    try {
+      const raw = typeof b.selectedServices === "string" ? JSON.parse(b.selectedServices) : b.selectedServices;
+      if (Array.isArray(raw)) {
+        parsedServices = raw.filter(
+          (s: any) => s && s.code !== "HALL_OPTION_AC" && s.code !== "HALL_OPTION_NON_AC"
+        );
+      }
+    } catch {}
+  }
+
+  const chargedAmount = Number(b?.servicesAmount ?? 0);
+  const hasExplicitWaive = parsedServices.some((s: any) => s?.waived === true);
+  const isWaived = hasExplicitWaive && chargedAmount === 0;
+  const hasCleaning = chargedAmount > 0 || isWaived;
+  const originalAmount = parsedServices.reduce(
+    (sum: number, s: any) => sum + Number(s?.originalPrice ?? s?.price ?? 0),
+    0
+  );
+
+  return {
+    hasCleaning,
+    isWaived,
+    chargedAmount,
+    originalAmount: originalAmount > 0 ? originalAmount : chargedAmount,
+    serviceNames: parsedServices.map((s: any) => s?.name || s?.code).filter(Boolean),
+    serviceCodes: parsedServices.map((s: any) => s?.code).filter(Boolean),
+  };
+}
+
 /**
  * Calculates standard event deposit. If major facility (Halls, Party Plot, Dormitories)
  * is booked, event caution deposit is standard ₹25,000.
@@ -957,6 +996,9 @@ export interface PartyBookingGroup {
   bookingIds: string[];
   facilityRentTotal: number;
   servicesAmount: number;
+  waivedServicesAmount: number;
+  cleaningDaysCount: number;
+  waivedCleaningDaysCount: number;
   selectedServicesList: Array<{ code?: string; name: string; price: number }>;
   total: number;
   discountAmount: number;
@@ -1053,6 +1095,9 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
         bookingIds: [],
         facilityRentTotal: 0,
         servicesAmount: 0,
+        waivedServicesAmount: 0,
+        cleaningDaysCount: 0,
+        waivedCleaningDaysCount: 0,
         selectedServicesList: [],
         total: 0,
         discountAmount: 0,
@@ -1100,6 +1145,9 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
     // Calculate total base rent & services
     let sumFacilityRent = 0;
     let sumServicesAmount = 0;
+    let sumWaivedServicesAmount = 0;
+    let cleaningDaysCount = 0;
+    let waivedCleaningDaysCount = 0;
     let sumBase = 0;
     let sumDiscounts = 0;
     const facilitiesList: any[] = [];
@@ -1108,6 +1156,14 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
     for (const b of g.bookings) {
       const bFacAmt = Number(b.facilityAmount ?? b.totalAmount ?? 0);
       const bServAmt = Number(b.servicesAmount ?? 0);
+      const cleanInfo = getBookingCleaningStatus(b);
+      if (cleanInfo.hasCleaning) {
+        cleaningDaysCount += 1;
+        if (cleanInfo.isWaived) {
+          waivedCleaningDaysCount += 1;
+          sumWaivedServicesAmount += cleanInfo.originalAmount;
+        }
+      }
       sumFacilityRent += bFacAmt;
       sumServicesAmount += bServAmt;
       sumBase += bFacAmt + bServAmt;
@@ -1138,6 +1194,9 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
 
     g.facilityRentTotal = sumFacilityRent;
     g.servicesAmount = sumServicesAmount;
+    g.waivedServicesAmount = sumWaivedServicesAmount;
+    g.cleaningDaysCount = cleaningDaysCount;
+    g.waivedCleaningDaysCount = waivedCleaningDaysCount;
     g.selectedServicesList = servicesList;
     g.total = sumBase;
     g.discountAmount = sumDiscounts;

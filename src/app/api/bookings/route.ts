@@ -147,6 +147,7 @@ export async function POST(req: NextRequest) {
       discountOverrideReason,
       selectedServices,
       servicesAmount,
+      perBookingServices,
       totalAmount,
       depositAmount,
       paymentStatus,
@@ -690,6 +691,7 @@ export async function PUT(req: NextRequest) {
       discountOverrideReason,
       selectedServices,
       servicesAmount,
+      perBookingServices,
       totalAmount,
       depositAmount,
       paymentStatus,
@@ -1059,6 +1061,60 @@ export async function PUT(req: NextRequest) {
           data: primarySpecificData,
         })
       );
+      cachedResultBookings = null;
+    }
+
+    // Apply per-booking day-wise cleaning/optional services and waiver updates
+    if (Array.isArray(perBookingServices) && perBookingServices.length > 0) {
+      const servIds = perBookingServices.map((p: any) => p.id).filter(Boolean);
+      const existingServBookings = await withDbRetry(() =>
+        prisma.booking.findMany({
+          where: { id: { in: servIds } },
+          select: { id: true, facilityAmount: true, discountAmount: true, selectedServices: true },
+        })
+      );
+      const existingMap = new Map(existingServBookings.map((b) => [b.id, b]));
+
+      await Promise.all(
+        perBookingServices.map(async (entry: any) => {
+          const ex = existingMap.get(entry.id);
+          if (!ex) return;
+
+          // Preserve HALL_OPTION_AC / HALL_OPTION_NON_AC if present
+          let preservedHallOpts: any[] = [];
+          try {
+            const raw = typeof ex.selectedServices === "string" ? JSON.parse(ex.selectedServices) : ex.selectedServices;
+            if (Array.isArray(raw)) {
+              preservedHallOpts = raw.filter(
+                (s: any) => s && (s.code === "HALL_OPTION_AC" || s.code === "HALL_OPTION_NON_AC")
+              );
+            }
+          } catch {}
+
+          const entryServices = Array.isArray(entry.selectedServices) ? entry.selectedServices : [];
+          const mergedServices = [
+            ...entryServices.filter(
+              (s: any) => s && s.code !== "HALL_OPTION_AC" && s.code !== "HALL_OPTION_NON_AC"
+            ),
+            ...preservedHallOpts,
+          ];
+          const sAmt = Number(entry.servicesAmount || 0);
+          const fAmt = Number(ex.facilityAmount || 0);
+          const dAmt = Number(ex.discountAmount || 0);
+
+          await withDbRetry(() =>
+            prisma.booking.update({
+              where: { id: entry.id },
+              data: {
+                selectedServices: mergedServices.length > 0 ? JSON.stringify(mergedServices) : null,
+                servicesAmount: sAmt,
+                totalAmount: Math.max(0, fAmt + sAmt - dAmt),
+              },
+            })
+          );
+        })
+      );
+      cachedResultBookings = null;
     }
 
     // Use cachedResultBookings if already fetched during parallel updates, otherwise fetch once
