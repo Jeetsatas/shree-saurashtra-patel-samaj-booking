@@ -362,10 +362,12 @@ function BookingsManagementContent() {
   const [viewMode, setViewMode] = useState<"PARTY_WISE" | "FLAT">("PARTY_WISE");
   const [selectedPartyKey, setSelectedPartyKey] = useState<string | null>(null);
   const [alphabetFilter, setAlphabetFilter] = useState<string>("ALL");
+  const [addingToParty, setAddingToParty] = useState<PartyBookingGroup | null>(null);
 
   // Open and Close Modal Helpers with URL Cleanup
   const openNewBookingModal = (dateParam?: string | null, facParam?: string | null) => {
     setCreateError("");
+    setAddingToParty(null);
     setShowCreateModal(true);
     setDateCopySuccess(false);
     setCustomDeposit(null);
@@ -402,6 +404,7 @@ function BookingsManagementContent() {
 
   const closeCreateModal = () => {
     setShowCreateModal(false);
+    setAddingToParty(null);
     setDateCopySuccess(false);
     setCustomDeposit(null);
     setApplicantCategory("SAMAJ");
@@ -420,6 +423,43 @@ function BookingsManagementContent() {
       url.searchParams.delete("date");
       url.searchParams.delete("facilityId");
       window.history.replaceState(null, "", url.pathname + (url.search ? url.search : ""));
+    }
+  };
+
+  // Add more facilities to an existing party without affecting existing bookings
+  const openAddFacilityToParty = (party: PartyBookingGroup) => {
+    if (!isSuperAdmin) return;
+    setCreateError("");
+    setAddingToParty(party);
+    setShowCreateModal(true);
+    setDateCopySuccess(false);
+    // Keep deposit at 0 by default since existing party booking already holds deposit
+    setCustomDeposit(0);
+    setGroundHallAc("NON_AC");
+    setDateGroundHallAcMap({});
+    setApplicantCategory("SAMAJ");
+    setDateGroundHallSubOptionMap({});
+    setDateDormSubOptionMap({});
+    setDateMultipurposeSubOptionMap({});
+    setDateServicesMap({});
+    setSelectedDates([]);
+    setActiveDate("");
+    setDateFacilityMap({});
+    setDateTimeTimingMap({});
+    setFormData({
+      ...initialBookingFormData,
+      customerName: party.customerName || "",
+      customerPhone: party.customerPhone || "",
+      customerEmail: party.customerEmail || "",
+      customerAddress: party.customerAddress || "",
+      customerAadhar: party.customerAadhar || "",
+      eventType: party.eventType || "Wedding",
+    });
+    if (party.dateRange?.startDate) {
+      const d = new Date(party.dateRange.startDate);
+      if (!isNaN(d.getTime())) {
+        setCalViewDate(new Date(d.getFullYear(), d.getMonth(), 1));
+      }
     }
   };
 
@@ -2838,8 +2878,19 @@ function BookingsManagementContent() {
                           </span>
                         </div>
 
-                        {/* Top Action Buttons (View, Print Slip, Smart Edit, Delete) */}
+                        {/* Top Action Buttons (Add Facility, View, Print Slip, Smart Edit, Delete) */}
                         <div className="flex items-center gap-1.5">
+                          {isSuperAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => openAddFacilityToParty(activeParty)}
+                              title="આ પાર્ટી માટે વધુ સુવિધા ઉમેરો (Add More Facilities to Party)"
+                              className="p-1.5 rounded-lg text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 shadow-2xs transition cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => setDetailBooking(activeParty.bookings[0])}
@@ -4570,10 +4621,14 @@ function BookingsManagementContent() {
                   </span>
                 </div>
                 <h3 className="text-base sm:text-lg font-black text-white mt-1">
-                  નવું બુકિંગ નોંધણી (New Booking Entry)
+                  {addingToParty
+                    ? `+ વધુ સુવિધા ઉમેરો: ${addingToParty.customerName}`
+                    : "નવું બુકિંગ નોંધણી (New Booking Entry)"}
                 </h3>
                 <p className="text-xs text-amber-100/90">
-                  શ્રી સૌરાષ્ટ્ર પટેલ સમાજ, નિકોલ - નરોડા | અમદાવાદ
+                  {addingToParty
+                    ? `હાલના ${addingToParty.bookings.length} બુકિંગ્સ સુરક્ષિત રહેશે • પાર્ટીની હાલની ડિપોઝિટ: ₹${addingToParty.deposit.toLocaleString("en-IN")}`
+                    : "શ્રી સૌરાષ્ટ્ર પટેલ સમાજ, નિકોલ - નરોડા | અમદાવાદ"}
                 </p>
               </div>
               <button
