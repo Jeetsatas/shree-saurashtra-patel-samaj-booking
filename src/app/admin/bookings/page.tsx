@@ -2300,6 +2300,71 @@ function BookingsManagementContent() {
     return found || paginatedPartyGroups[0];
   }, [paginatedPartyGroups, selectedPartyKey]);
 
+  // Synchronized Dual-Scroll Refs & State for Bookings Party-Wise View
+  const rightBookingsContainerRef = useRef<HTMLDivElement | null>(null);
+  const leftBookingsContainerRef = useRef<HTMLDivElement | null>(null);
+  const rightBookingsPartyRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
+  const leftBookingsPartyRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
+  const isBookingsProgrammaticScrollRef = useRef(false);
+  const bookingsScrollDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const scrollToPartyBookings = (partyKey: string) => {
+    setSelectedPartyKey(partyKey);
+    isBookingsProgrammaticScrollRef.current = true;
+    if (bookingsScrollDebounceTimerRef.current) clearTimeout(bookingsScrollDebounceTimerRef.current);
+
+    const rightEl = rightBookingsPartyRefs.current[partyKey];
+    const container = rightBookingsContainerRef.current;
+    if (rightEl && container) {
+      const targetTop =
+        rightEl.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+      container.scrollTo({ top: Math.max(0, targetTop - 6), behavior: "smooth" });
+    }
+
+    const leftEl = leftBookingsPartyRefs.current[partyKey];
+    if (leftEl) {
+      leftEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    bookingsScrollDebounceTimerRef.current = setTimeout(() => {
+      isBookingsProgrammaticScrollRef.current = false;
+    }, 850);
+  };
+
+  const handleRightBookingsScroll = () => {
+    if (isBookingsProgrammaticScrollRef.current) return;
+    const container = rightBookingsContainerRef.current;
+    if (!container) return;
+
+    const containerTop = container.getBoundingClientRect().top;
+    let closestPartyKey: string | null = null;
+    let minDistance = Infinity;
+
+    for (const party of paginatedPartyGroups) {
+      const el = rightBookingsPartyRefs.current[party.partyKey];
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= containerTop + 140 && rect.bottom > containerTop + 140) {
+          closestPartyKey = party.partyKey;
+          break;
+        }
+        const dist = Math.abs(rect.top - containerTop);
+        if (dist < minDistance && rect.bottom > containerTop + 40) {
+          minDistance = dist;
+          closestPartyKey = party.partyKey;
+        }
+      }
+    }
+
+    if (closestPartyKey && closestPartyKey !== selectedPartyKey) {
+      setSelectedPartyKey(closestPartyKey);
+      const leftEl = leftBookingsPartyRefs.current[closestPartyKey];
+      if (leftEl) {
+        leftEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+  };
+
   // Helper to toggle selecting a whole party's bookings
   const toggleSelectParty = (bookingIds: string[]) => {
     if (bookingIds.every((id) => selectedBookingIds.includes(id))) {
@@ -2785,7 +2850,10 @@ function BookingsManagementContent() {
                   </div>
 
                   {/* Scrollable list container */}
-                  <div className="space-y-2 lg:max-h-[calc(100vh-210px)] lg:overflow-y-auto pr-1 scrollbar-thin">
+                  <div
+                    ref={leftBookingsContainerRef}
+                    className="space-y-2 lg:max-h-[calc(100vh-210px)] lg:overflow-y-auto pr-1 scrollbar-thin"
+                  >
                     {paginatedPartyGroups.map((party) => {
                       const isSelectedParty = activeParty?.partyKey === party.partyKey;
                       const isBulkSelected =
@@ -2801,7 +2869,10 @@ function BookingsManagementContent() {
                       return (
                         <div
                           key={party.partyKey}
-                          onClick={() => setSelectedPartyKey(party.partyKey)}
+                          ref={(el) => {
+                            leftBookingsPartyRefs.current[party.partyKey] = el;
+                          }}
+                          onClick={() => scrollToPartyBookings(party.partyKey)}
                           className={`group relative p-3 sm:p-3.5 rounded-xl border transition-all duration-200 cursor-pointer ${
                             isSelectedParty
                               ? "bg-white border-red-500 ring-2 ring-red-500/20 shadow-md translate-x-0.5"
@@ -2894,22 +2965,76 @@ function BookingsManagementContent() {
                 </div>
 
                 {/* ============================================================== */}
-                {/* RIGHT PANEL (65%-60% width / lg:col-span-7): Sticky Party File Detail */}
+                {/* RIGHT PANEL (65%-60% width / lg:col-span-7): Continuous Synchronized Party Feed */}
                 {/* ============================================================== */}
                 <div className="lg:col-span-7 lg:sticky lg:top-4">
-                  {activeParty ? (
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col lg:h-[calc(100vh-140px)] lg:max-h-[calc(100vh-140px)]">
-                      {/* 1. TOP HEADER: Booking Slips, Status & Quick Action Buttons */}
-                      <div className="bg-slate-50/95 px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0 sticky top-0 z-10 shadow-2xs">
+                  {paginatedPartyGroups.length > 0 ? (
+                    <div
+                      ref={rightBookingsContainerRef}
+                      onScroll={handleRightBookingsScroll}
+                      className="space-y-6 lg:h-[calc(100vh-140px)] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto pr-1.5 scrollbar-thin"
+                    >
+                      {paginatedPartyGroups.map((party, pIdx) => {
+                        const isSelected = activeParty?.partyKey === party.partyKey;
+                        return (
+                          <div
+                            key={party.partyKey}
+                            id={`booking-party-dossier-${party.partyKey}`}
+                            ref={(el) => {
+                              rightBookingsPartyRefs.current[party.partyKey] = el;
+                            }}
+                            className={`bg-white rounded-2xl border transition-all duration-200 overflow-hidden shadow-sm ${
+                              isSelected
+                                ? "border-red-500 ring-2 ring-red-500/25 shadow-md"
+                                : "border-slate-200 hover:border-slate-300"
+                            }`}
+                          >
+                            {/* Card Top Banner with Party Navigator & Index */}
+                            <div className="px-4 py-2 bg-gradient-to-r from-slate-50 via-red-50/20 to-slate-50 border-b border-slate-100 flex items-center justify-between text-xs">
+                              <div className="flex items-center gap-2">
+                                <span className="font-extrabold text-red-950 text-[11px] px-2 py-0.5 rounded-full bg-red-100/90 border border-red-300">
+                                  પાર્ટી {pIdx + 1} / {paginatedPartyGroups.length}
+                                </span>
+                                <span className="text-[11px] text-slate-500 font-mono hidden sm:inline">
+                                  {party.dateRange.label}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={pIdx === 0}
+                                  onClick={() => scrollToPartyBookings(paginatedPartyGroups[pIdx - 1].partyKey)}
+                                  className="px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition flex items-center gap-1 text-slate-700 shadow-2xs cursor-pointer"
+                                  title="પાછલી પાર્ટી જુઓ"
+                                >
+                                  <ChevronLeft className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">પાછલી પાર્ટી</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={pIdx === paginatedPartyGroups.length - 1}
+                                  onClick={() => scrollToPartyBookings(paginatedPartyGroups[pIdx + 1].partyKey)}
+                                  className="px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition flex items-center gap-1 text-slate-700 shadow-2xs cursor-pointer"
+                                  title="આગલી પાર્ટી જુઓ"
+                                >
+                                  <span className="hidden sm:inline">આગલી પાર્ટી</span>
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* 1. TOP HEADER: Booking Slips */}
+                            <div className="bg-slate-50/95 px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2 flex-wrap">
                           {isSuperAdmin && (
                             <input
                               type="checkbox"
                               checked={
-                                activeParty.bookingIds.length > 0 &&
-                                activeParty.bookingIds.every((id) => selectedBookingIds.includes(id))
+                                party.bookingIds.length > 0 &&
+                                party.bookingIds.every((id) => selectedBookingIds.includes(id))
                               }
-                              onChange={() => toggleSelectParty(activeParty.bookingIds)}
+                              onChange={() => toggleSelectParty(party.bookingIds)}
                               className="w-4 h-4 rounded text-red-800 focus:ring-red-700 cursor-pointer"
                               title="આ પાર્ટીના તમામ બુકિંગ્સ પસંદ કરો"
                             />
@@ -2920,7 +3045,7 @@ function BookingsManagementContent() {
                             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                               બુકિંગ સ્લિપ:
                             </span>
-                            {activeParty.bookings.map((b) => (
+                            {party.bookings.map((b) => (
                               <button
                                 key={b.id}
                                 type="button"
@@ -2934,44 +3059,44 @@ function BookingsManagementContent() {
                           </div>
 
                           <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">
-                            {activeParty.bookings.length} સુવિધા સ્લોટ્સ
+                            {party.bookings.length} સુવિધા સ્લોટ્સ
                           </span>
                         </div>
                       </div>
 
                       {/* Scrollable Party Dossier Body */}
-                      <div className="flex-1 overflow-y-auto scrollbar-thin">
+                      <div>
                       {/* 2. PARTY PROFILE SECTION */}
                       <div className="p-4 sm:px-5 bg-white border-b border-slate-100 flex flex-col md:flex-row md:items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                              {activeParty.customerName}
+                              {party.customerName}
                             </h3>
                             <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-red-50 text-red-800 border border-red-200">
-                              💍 {activeParty.eventType}
+                              💍 {party.eventType}
                             </span>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-slate-600">
                             <div className="flex items-center gap-1 font-mono font-bold text-slate-800">
                               <Phone className="w-3.5 h-3.5 text-red-700" />
-                              <a href={`tel:${activeParty.customerPhone}`} className="hover:underline">
-                                {activeParty.customerPhone}
+                              <a href={`tel:${party.customerPhone}`} className="hover:underline">
+                                {party.customerPhone}
                               </a>
                             </div>
                             <div className="flex items-center gap-1 text-slate-500 font-medium">
                               <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                              <span>{activeParty.dateRange.label}</span>
+                              <span>{party.dateRange.label}</span>
                             </div>
-                            {activeParty.customerAadhar && (
+                            {party.customerAadhar && (
                               <div className="text-[11px] text-slate-500 font-mono">
-                                આધાર: {activeParty.customerAadhar}
+                                આધાર: {party.customerAadhar}
                               </div>
                             )}
-                            {activeParty.customerAddress && (
+                            {party.customerAddress && (
                               <div className="text-[11px] text-slate-500 truncate max-w-xs">
-                                📍 {activeParty.customerAddress}
+                                📍 {party.customerAddress}
                               </div>
                             )}
                           </div>
@@ -2982,7 +3107,7 @@ function BookingsManagementContent() {
                           {isSuperAdmin && (
                             <button
                               type="button"
-                              onClick={() => openAddFacilityToParty(activeParty)}
+                              onClick={() => openAddFacilityToParty(party)}
                               title="આ પાર્ટી માટે વધુ સુવિધા ઉમેરો (Add More Facilities to Party)"
                               className="p-1.5 rounded-lg text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 shadow-2xs transition cursor-pointer"
                             >
@@ -2992,7 +3117,7 @@ function BookingsManagementContent() {
 
                           <button
                             type="button"
-                            onClick={() => setDetailBooking(activeParty.bookings[0])}
+                            onClick={() => setDetailBooking(party.bookings[0])}
                             title="વિગત જુઓ (View Full Details)"
                             className="p-1.5 rounded-lg text-slate-600 hover:text-blue-700 bg-white hover:bg-blue-50 border border-slate-200 shadow-2xs transition cursor-pointer"
                           >
@@ -3000,7 +3125,7 @@ function BookingsManagementContent() {
                           </button>
 
                           <Link
-                            href={`/admin/bookings/${activeParty.bookings[0].id}/receipt?mode=all`}
+                            href={`/admin/bookings/${party.bookings[0].id}/receipt?mode=all`}
                             target="_blank"
                             title="પાર્ટી સંયુક્ત માસ્ટર સ્લિપ પ્રિન્ટ કરો (Print Combined Master Slip)"
                             className="p-1.5 rounded-lg text-slate-600 hover:text-emerald-700 bg-white hover:bg-emerald-50 border border-slate-200 shadow-2xs transition cursor-pointer"
@@ -3011,7 +3136,7 @@ function BookingsManagementContent() {
                           {isSuperAdmin && (
                             <button
                               type="button"
-                              onClick={() => handleOpenEdit(activeParty.bookings[0])}
+                              onClick={() => handleOpenEdit(party.bookings[0])}
                               title="પાર્ટી અને બુકિંગ વિગતો સુધારો (Smart Edit)"
                               className="p-1.5 rounded-lg text-slate-600 hover:text-amber-700 bg-white hover:bg-amber-50 border border-slate-200 shadow-2xs transition cursor-pointer"
                             >
@@ -3022,7 +3147,7 @@ function BookingsManagementContent() {
                           {isSuperAdmin && (
                             <button
                               type="button"
-                              onClick={() => handleDeleteClick(activeParty.bookings[0])}
+                              onClick={() => handleDeleteClick(party.bookings[0])}
                               title="આ પાર્ટીના તમામ બુકિંગ્સ રદ અને ડીલીટ કરો (Smart Delete)"
                               className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 shadow-2xs transition cursor-pointer"
                             >
@@ -3030,9 +3155,9 @@ function BookingsManagementContent() {
                             </button>
                           )}
 
-                          {activeParty.customerPhone && (
+                          {party.customerPhone && (
                             <a
-                              href={`tel:${activeParty.customerPhone}`}
+                              href={`tel:${party.customerPhone}`}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-900 border border-red-200 text-xs font-black transition shrink-0"
                             >
                               <Phone className="w-3 h-3 text-red-700" />
@@ -3050,7 +3175,7 @@ function BookingsManagementContent() {
                             <span>બુક કરેલ સુવિધાઓ અને સ્લોટ્સ (Booked Facilities & Timings):</span>
                           </span>
                           <span className="text-[11px] font-bold text-slate-500">
-                            કુલ {activeParty.bookings.length} સુવિધાઓ
+                            કુલ {party.bookings.length} સુવિધાઓ
                           </span>
                         </div>
 
@@ -3066,7 +3191,7 @@ function BookingsManagementContent() {
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                              {activeParty.bookings.map((b) => (
+                              {party.bookings.map((b) => (
                                 <tr key={b.id} className="hover:bg-slate-50/70 transition">
                                     <td className="py-2.5 px-3">
                                       <div className="font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
@@ -3160,10 +3285,10 @@ function BookingsManagementContent() {
                               ૧. સુવિધા ભાડું (Rent)
                             </span>
                             <span className="text-base sm:text-lg font-black text-slate-900 tabular-nums block mt-0.5">
-                              ₹{activeParty.facilityRentTotal.toLocaleString("en-IN")}
+                              ₹{party.facilityRentTotal.toLocaleString("en-IN")}
                             </span>
                             <span className="text-[10px] text-slate-500 block mt-0.5">
-                              {activeParty.bookings.length} સુવિધા સ્લોટ્સ
+                              {party.bookings.length} સુવિધા સ્લોટ્સ
                             </span>
                           </div>
 
@@ -3173,35 +3298,35 @@ function BookingsManagementContent() {
                               ૨. ડિસ્કાઉન્ટ બાદ ભાડું
                             </span>
                             <span className="text-base sm:text-lg font-black text-blue-900 tabular-nums block mt-0.5">
-                              ₹{Math.max(0, activeParty.facilityRentTotal - activeParty.discountAmount).toLocaleString("en-IN")}
+                              ₹{Math.max(0, party.facilityRentTotal - party.discountAmount).toLocaleString("en-IN")}
                             </span>
                             <span className="text-[10px] text-blue-600 block mt-0.5">
-                              {activeParty.discountAmount > 0
-                                ? `-₹${activeParty.discountAmount.toLocaleString("en-IN")} ડિસ્કાઉન્ટ`
+                              {party.discountAmount > 0
+                                ? `-₹${party.discountAmount.toLocaleString("en-IN")} ડિસ્કાઉન્ટ`
                                 : "૦% ડિસ્કાઉન્ટ"}
                             </span>
                           </div>
 
                           {/* 3. Cleaning & Optional Services */}
-                          <div className={`p-2.5 rounded-xl border shadow-2xs ${activeParty.cleaningDaysCount > 0 || activeParty.servicesAmount > 0 ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-slate-200"}`}>
+                          <div className={`p-2.5 rounded-xl border shadow-2xs ${party.cleaningDaysCount > 0 || party.servicesAmount > 0 ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-slate-200"}`}>
                             <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
                               ૩. ✨ સફાઈ / સેવાઓ
                             </span>
                             <span className="text-base sm:text-lg font-black text-emerald-950 tabular-nums block mt-0.5">
-                              ₹{activeParty.servicesAmount.toLocaleString("en-IN")}
+                              ₹{party.servicesAmount.toLocaleString("en-IN")}
                             </span>
-                            <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5 truncate" title={activeParty.selectedServicesList.map((s) => s.name).join(", ")}>
-                              {activeParty.cleaningDaysCount > 0
-                                ? activeParty.waivedCleaningDaysCount > 0
-                                  ? `${activeParty.cleaningDaysCount} દિવસ (${activeParty.waivedCleaningDaysCount} દિવસ માફી)`
-                                  : `${activeParty.cleaningDaysCount} દિવસ સફાઈ સેવા`
-                                : activeParty.servicesAmount > 0
+                            <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5 truncate" title={party.selectedServicesList.map((s) => s.name).join(", ")}>
+                              {party.cleaningDaysCount > 0
+                                ? party.waivedCleaningDaysCount > 0
+                                  ? `${party.cleaningDaysCount} દિવસ (${party.waivedCleaningDaysCount} દિવસ માફી)`
+                                  : `${party.cleaningDaysCount} દિવસ સફાઈ સેવા`
+                                : party.servicesAmount > 0
                                   ? "Cleaning / Add-on"
                                   : "લાગુ નથી (₹0)"}
                             </span>
-                            {activeParty.waivedServicesAmount > 0 && (
+                            {party.waivedServicesAmount > 0 && (
                               <span className="text-[9px] font-bold text-purple-800 block">
-                                માફી: -₹{activeParty.waivedServicesAmount.toLocaleString("en-IN")}
+                                માફી: -₹{party.waivedServicesAmount.toLocaleString("en-IN")}
                               </span>
                             )}
                           </div>
@@ -3212,7 +3337,7 @@ function BookingsManagementContent() {
                               ૪. 🛡️ ડિપોઝિટ (Deposit)
                             </span>
                             <span className="text-base sm:text-lg font-black text-amber-950 tabular-nums block mt-0.5">
-                              ₹{activeParty.deposit.toLocaleString("en-IN")}
+                              ₹{party.deposit.toLocaleString("en-IN")}
                             </span>
                             <span className="text-[10px] text-amber-700 font-semibold block mt-0.5">
                               રીફંડેબલ ડિપોઝિટ
@@ -3225,7 +3350,7 @@ function BookingsManagementContent() {
                               ૫. ચૂકવવાપાત્ર નેટ (Net)
                             </span>
                             <span className="text-base sm:text-lg font-black text-red-950 tabular-nums block mt-0.5">
-                              ₹{activeParty.net.toLocaleString("en-IN")}
+                              ₹{party.net.toLocaleString("en-IN")}
                             </span>
                             <span className="text-[10px] text-amber-900 font-bold block mt-0.5">
                               ભાડું + સેવા + ડિપોઝિટ
@@ -3234,6 +3359,9 @@ function BookingsManagementContent() {
                         </div>
                       </div>
                       </div>
+                    </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="p-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200 text-xs">
