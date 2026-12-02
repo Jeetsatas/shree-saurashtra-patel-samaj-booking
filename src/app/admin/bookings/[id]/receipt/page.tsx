@@ -321,68 +321,70 @@ function BookingReceiptContent() {
             )}
           </div>
 
-          <table className="w-full text-xs text-left border border-slate-300">
-            <thead className="bg-slate-100 border-b border-slate-300 text-[11px] font-bold text-slate-700">
+          <table className="w-full text-xs text-left border border-slate-400">
+            <thead className="bg-slate-100 border-b border-slate-400 text-[11px] font-black text-slate-800">
               <tr>
-                <th className="p-2.5 border-r border-slate-300 w-8 text-center">#</th>
-                <th className="p-2.5 border-r border-slate-300">Facility / Hall Name</th>
-                <th className="p-2.5 border-r border-slate-300">Reserved Date</th>
-                <th className="p-2.5 border-r border-slate-300">Time Slot</th>
-                <th className="p-2.5 border-r border-slate-300">Occasion / Event</th>
-                <th className="p-2.5 text-right">Base Rent</th>
+                <th className="p-2.5 border-r border-slate-400 w-28 sm:w-32">તારીખ (Date)</th>
+                <th className="p-2.5 border-r border-slate-400">સુવિધા / વિગત (Facility / Particulars)</th>
+                <th className="p-2.5 text-right w-28 sm:w-36">રકમ (Rent)</th>
               </tr>
             </thead>
             <tbody>
-              {displayBookings.map((b: any, idx: number) => (
-                <tr key={b.id || idx} className="border-b border-slate-300">
-                  <td className="p-2.5 text-center font-bold text-slate-500 border-r border-slate-300">
-                    {idx + 1}
-                  </td>
-                  <td className="p-2.5 font-bold border-r border-slate-300">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span>{b.facility?.name}</span>
-                      {isGroundFloorHall(b.facility) && (
-                        <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300 print:border-black">
-                          {getBookingGroundHallOption(b) === "AC" ? "❄️ AC" : "🍃 Non-AC"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-[10px] text-slate-500 font-normal">
-                        Code: {b.facility?.code}
-                      </span>
-                      {isMultiBooking && (
-                        <span className="text-[10px] font-mono font-bold text-red-900 bg-red-50 px-1.5 py-0.2 rounded border border-red-200 print:border-black">
-                          {b.bookingNumber}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="p-2.5 font-semibold border-r border-slate-300 whitespace-nowrap">
-                    {new Date(b.startDate).toLocaleDateString("en-IN", {
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                    })}
-                  </td>
-                  <td className="p-2.5 border-r border-slate-300 font-medium">
-                    {formatSlotLabel(b.slot)}
-                  </td>
-                  <td className="p-2.5 font-semibold border-r border-slate-300">
-                    {b.eventType}
-                  </td>
-                  <td className="p-2.5 font-mono font-bold text-right text-slate-900 tabular-nums whitespace-nowrap">
-                    ₹{(b.facilityAmount || b.totalAmount || 0).toLocaleString("en-IN")}
-                  </td>
-                </tr>
-              ))}
-              {effectiveServicesAmount > 0 && (
-                <tr className="border-b border-slate-300 bg-emerald-50/40">
-                  <td className="p-2.5 text-center font-bold text-emerald-700 border-r border-slate-300">
-                    {displayBookings.length + 1}
-                  </td>
-                  <td className="p-2.5 font-bold border-r border-slate-300 text-emerald-950">
-                    <div>✨ સફાઈ અને વધારાની સેવાઓ (Cleaning & Add-on Services)</div>
+              {(() => {
+                const sortedDisplayBookings = [...displayBookings].sort(
+                  (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
+                );
+                let prevDateKey = "";
+                return sortedDisplayBookings.map((b: any, idx: number) => {
+                  const dt = new Date(b.startDate);
+                  const dKey = `${String(dt.getDate()).padStart(2, "0")}-${String(dt.getMonth() + 1).padStart(2, "0")}-${dt.getFullYear()}`;
+                  const showDate = dKey !== prevDateKey;
+                  prevDateKey = dKey;
+
+                  return (
+                    <tr key={b.id || idx} className="border-b border-slate-300">
+                      <td className="p-2.5 font-mono font-bold text-slate-800 border-r border-slate-400 whitespace-nowrap align-top">
+                        {showDate ? dKey : ""}
+                      </td>
+                      <td className="p-2.5 border-r border-slate-400">
+                        <div className="flex items-center gap-1.5 flex-wrap font-bold text-slate-900">
+                          <span>{b.facility?.name}</span>
+                          {isGroundFloorHall(b.facility) && (
+                            <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300 print:border-black">
+                              {getBookingGroundHallOption(b) === "AC" ? "❄️ AC" : "🍃 Non-AC"}
+                            </span>
+                          )}
+                          <span className="text-[11px] font-medium text-slate-600">
+                            ({formatSlotLabel(b.slot)})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                          {isMultiBooking && (
+                            <span className="text-[10px] font-mono font-bold text-red-900 bg-red-50 px-1.5 py-0.2 rounded border border-red-200 print:border-black">
+                              {b.bookingNumber}
+                            </span>
+                          )}
+                          {b.eventType && (
+                            <span className="text-[10px] text-slate-500 font-medium">
+                              {b.eventType}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="p-2.5 font-mono font-bold text-right text-slate-900 tabular-nums whitespace-nowrap align-top">
+                        ₹{(b.facilityAmount || b.totalAmount || 0).toLocaleString("en-IN")}
+                      </td>
+                    </tr>
+                  );
+                });
+              })()}
+
+              {/* Cleaning Services Add-on Row */}
+              {(effectiveServicesAmount > 0 || (effectiveMode === "ALL" && (partyGroup?.cleaningDaysCount || 0) > 0)) && (
+                <tr className="border-b border-slate-300 bg-emerald-50/30">
+                  <td className="p-2.5 border-r border-slate-400" />
+                  <td className="p-2.5 font-bold border-r border-slate-400 text-emerald-950">
+                    <div>✨ સફાઈ અને વધારાની સેવાઓ (Cleaning Services Add-on)</div>
                     {allSelectedServices.length > 0 && (
                       <div className="text-[10px] text-emerald-800 font-normal mt-0.5">
                         {allSelectedServices
@@ -395,71 +397,58 @@ function BookingReceiptContent() {
                       </div>
                     )}
                   </td>
-                  <td className="p-2.5 font-semibold border-r border-slate-300 text-slate-600">
-                    —
-                  </td>
-                  <td className="p-2.5 border-r border-slate-300 font-medium text-emerald-800">
-                    Optional Add-on
-                  </td>
-                  <td className="p-2.5 font-semibold border-r border-slate-300 text-slate-600">
-                    —
-                  </td>
                   <td className="p-2.5 font-mono font-bold text-right text-emerald-900 tabular-nums whitespace-nowrap">
                     ₹{effectiveServicesAmount.toLocaleString("en-IN")}
                   </td>
                 </tr>
               )}
+
+              {/* Discount Row (if any) */}
               {effectiveDiscountAmount > 0 && (
-                <tr className="border-b border-slate-300 bg-emerald-50/30 text-emerald-800">
-                  <td className="p-2.5 text-center font-bold border-r border-slate-300">
-                    —
+                <tr className="border-b border-slate-300 bg-emerald-50/20 text-emerald-800">
+                  <td className="p-2.5 border-r border-slate-400" />
+                  <td className="p-2.5 font-bold border-r border-slate-400">
+                    સમાજ ડિસ્કાઉન્ટ (Samaj Discount {booking.discountPercent}% - {booking.discountCode || "Entitlement"})
                   </td>
-                  <td className="p-2.5 font-bold border-r border-slate-300">
-                    Samaj Discount ({booking.discountPercent}% - {booking.discountCode || "Entitlement"})
-                  </td>
-                  <td className="p-2.5 border-r border-slate-300 text-slate-500">—</td>
-                  <td className="p-2.5 border-r border-slate-300 text-emerald-700 font-medium">Discount</td>
-                  <td className="p-2.5 border-r border-slate-300 text-slate-500">—</td>
                   <td className="p-2.5 font-mono font-bold text-right text-emerald-800 tabular-nums whitespace-nowrap">
                     - ₹{effectiveDiscountAmount.toLocaleString("en-IN")}
                   </td>
                 </tr>
               )}
-              {effectiveDeposit > 0 && (
-                <tr className="border-b border-slate-300 bg-amber-50/40">
-                  <td className="p-2.5 text-center font-bold text-amber-800 border-r border-slate-300">
-                    {displayBookings.length + (effectiveServicesAmount > 0 ? 1 : 0) + 1}
-                  </td>
-                  <td className="p-2.5 font-bold border-r border-slate-300 text-amber-950">
-                    <div>🛡️ Refundable Caution Deposit (પરત મળવાપાત્ર અનામત ડિપોઝિટ)</div>
-                  </td>
-                  <td className="p-2.5 font-semibold border-r border-slate-300 text-slate-600">
-                    —
-                  </td>
-                  <td className="p-2.5 border-r border-slate-300 font-medium text-amber-800">
-                    Refundable Deposit
-                  </td>
-                  <td className="p-2.5 font-semibold border-r border-slate-300 text-slate-600">
-                    —
-                  </td>
-                  <td className="p-2.5 font-mono font-bold text-right text-amber-950 tabular-nums whitespace-nowrap">
-                    ₹{effectiveDeposit.toLocaleString("en-IN")}
-                  </td>
-                </tr>
-              )}
+
+              {/* Subtotal: Total Rent (કુલ ભાડું) */}
+              <tr className="border-b border-slate-400 bg-amber-50/50 font-bold">
+                <td className="p-2.5 border-r border-slate-400" />
+                <td className="p-2.5 border-r border-slate-400 text-slate-900">
+                  કુલ ભાડું (Total Rent{effectiveServicesAmount > 0 ? " + Services" : ""})
+                </td>
+                <td className="p-2.5 font-mono font-black text-right text-slate-900 tabular-nums whitespace-nowrap">
+                  ₹{effectiveTotalRent.toLocaleString("en-IN")}
+                </td>
+              </tr>
+
+              {/* Caution Deposit Row (ડિપોઝિટ) */}
+              <tr className="border-b border-slate-400 bg-white font-bold">
+                <td className="p-2.5 border-r border-slate-400" />
+                <td className="p-2.5 border-r border-slate-400 text-slate-900">
+                  🛡️ ડિપોઝિટ (Refundable Caution Deposit)
+                </td>
+                <td className="p-2.5 font-mono font-bold text-right text-slate-900 tabular-nums whitespace-nowrap">
+                  ₹{effectiveDeposit.toLocaleString("en-IN")}
+                </td>
+              </tr>
             </tbody>
-            {(isMultiBooking && effectiveMode === "ALL") || effectiveServicesAmount > 0 || effectiveDeposit > 0 ? (
-              <tfoot className="bg-amber-50/80 font-bold border-t-2 border-slate-300">
-                <tr>
-                  <td colSpan={5} className="p-2.5 text-right text-slate-900 border-r border-slate-300">
-                    કુલ ચૂકવવાપાત્ર રકમ (Total Payable - Rent{effectiveServicesAmount > 0 ? " + Services" : ""}{effectiveDeposit > 0 ? " + Deposit" : ""}):
-                  </td>
-                  <td className="p-2.5 font-mono font-black text-right text-red-900 text-sm tabular-nums whitespace-nowrap">
-                    ₹{effectiveNetPayable.toLocaleString("en-IN")}
-                  </td>
-                </tr>
-              </tfoot>
-            ) : null}
+            <tfoot className="bg-amber-100/80 font-black border-t-2 border-slate-500">
+              <tr>
+                <td className="p-2.5 border-r border-slate-400" />
+                <td className="p-2.5 border-r border-slate-400 text-slate-950 text-sm">
+                  કુલ (Total Payable)
+                </td>
+                <td className="p-2.5 font-mono font-black text-right text-red-900 text-sm sm:text-base tabular-nums whitespace-nowrap">
+                  ₹{effectiveNetPayable.toLocaleString("en-IN")}
+                </td>
+              </tr>
+            </tfoot>
           </table>
         </div>
 
