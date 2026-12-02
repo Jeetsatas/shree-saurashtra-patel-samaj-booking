@@ -2937,9 +2937,48 @@ function BookingsManagementContent() {
                             {activeParty.bookings.length} સુવિધા સ્લોટ્સ
                           </span>
                         </div>
+                      </div>
 
-                        {/* Top Action Buttons (Add Facility, View, Print Slip, Smart Edit, Delete) */}
-                        <div className="flex items-center gap-1.5">
+                      {/* Scrollable Party Dossier Body */}
+                      <div className="flex-1 overflow-y-auto scrollbar-thin">
+                      {/* 2. PARTY PROFILE SECTION */}
+                      <div className="p-4 sm:px-5 bg-white border-b border-slate-100 flex flex-col md:flex-row md:items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                              {activeParty.customerName}
+                            </h3>
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-red-50 text-red-800 border border-red-200">
+                              💍 {activeParty.eventType}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-slate-600">
+                            <div className="flex items-center gap-1 font-mono font-bold text-slate-800">
+                              <Phone className="w-3.5 h-3.5 text-red-700" />
+                              <a href={`tel:${activeParty.customerPhone}`} className="hover:underline">
+                                {activeParty.customerPhone}
+                              </a>
+                            </div>
+                            <div className="flex items-center gap-1 text-slate-500 font-medium">
+                              <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{activeParty.dateRange.label}</span>
+                            </div>
+                            {activeParty.customerAadhar && (
+                              <div className="text-[11px] text-slate-500 font-mono">
+                                આધાર: {activeParty.customerAadhar}
+                              </div>
+                            )}
+                            {activeParty.customerAddress && (
+                              <div className="text-[11px] text-slate-500 truncate max-w-xs">
+                                📍 {activeParty.customerAddress}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Fixed Right-Side Party Action Buttons & Call Button */}
+                        <div className="flex items-center gap-1.5 flex-wrap shrink-0 self-start">
                           {isSuperAdmin && (
                             <button
                               type="button"
@@ -2990,56 +3029,17 @@ function BookingsManagementContent() {
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
+
+                          {activeParty.customerPhone && (
+                            <a
+                              href={`tel:${activeParty.customerPhone}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-900 border border-red-200 text-xs font-black transition shrink-0"
+                            >
+                              <Phone className="w-3 h-3 text-red-700" />
+                              <span>કૉલ કરો</span>
+                            </a>
+                          )}
                         </div>
-                      </div>
-
-                      {/* Scrollable Party Dossier Body */}
-                      <div className="flex-1 overflow-y-auto scrollbar-thin">
-                      {/* 2. PARTY PROFILE SECTION */}
-                      <div className="p-4 sm:px-5 bg-white border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                              {activeParty.customerName}
-                            </h3>
-                            <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-red-50 text-red-800 border border-red-200">
-                              💍 {activeParty.eventType}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-slate-600">
-                            <div className="flex items-center gap-1 font-mono font-bold text-slate-800">
-                              <Phone className="w-3.5 h-3.5 text-red-700" />
-                              <a href={`tel:${activeParty.customerPhone}`} className="hover:underline">
-                                {activeParty.customerPhone}
-                              </a>
-                            </div>
-                            <div className="flex items-center gap-1 text-slate-500 font-medium">
-                              <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                              <span>{activeParty.dateRange.label}</span>
-                            </div>
-                            {activeParty.customerAadhar && (
-                              <div className="text-[11px] text-slate-500 font-mono">
-                                આધાર: {activeParty.customerAadhar}
-                              </div>
-                            )}
-                            {activeParty.customerAddress && (
-                              <div className="text-[11px] text-slate-500 truncate max-w-xs">
-                                📍 {activeParty.customerAddress}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {activeParty.customerPhone && (
-                          <a
-                            href={`tel:${activeParty.customerPhone}`}
-                            className="self-start md:self-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-900 border border-red-200 text-xs font-black transition shrink-0"
-                          >
-                            <Phone className="w-3 h-3 text-red-700" />
-                            <span>કૉલ કરો</span>
-                          </a>
-                        )}
                       </div>
 
                       {/* 3. BOOKED FACILITIES TABLE */}
