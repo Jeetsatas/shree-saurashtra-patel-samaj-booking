@@ -20,6 +20,7 @@ import {
   MessageSquare,
   Printer,
   Edit3,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { fetchAdminJson, getAdminCachedData, clearAdminClientCache } from "@/lib/admin-client-cache";
@@ -179,6 +180,33 @@ export default function AdminCalendarPage() {
   };
 
   const isSuper = currentUser?.role === "SUPER_ADMIN";
+
+  const [miniCalFacility, setMiniCalFacility] = useState<any | null>(null);
+  const [miniCalMonthDate, setMiniCalMonthDate] = useState<Date>(() => new Date());
+
+  const isFacilityAvailableOnDate = (fac: any, dateObj: Date) => {
+    if (!fac || !dateObj) return false;
+    const targetStr = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}-${String(dateObj.getDate()).padStart(2, "0")}`;
+    const targetGroup = fac.resourceGroup || fac.code;
+    const hasActiveBooking = bookings.some((b) => {
+      if (b.status === "CANCELLED") return false;
+      const matchesFac = b.facilityId === fac.id;
+      const matchesGroup = targetGroup && (b.resourceGroup === targetGroup || b.facility?.resourceGroup === targetGroup);
+      if (!matchesFac && !matchesGroup) return false;
+
+      const { y: sy, m: sm, d: sd } = parseDateComponents(b.startDate);
+      const startStr = `${sy}-${String(sm + 1).padStart(2, "0")}-${String(sd).padStart(2, "0")}`;
+      const { y: ey, m: em, d: ed } = parseDateComponents(b.endDate || b.startDate);
+      const endStr = `${ey}-${String(em + 1).padStart(2, "0")}-${String(ed).padStart(2, "0")}`;
+
+      const isFull = isFullDaySlot(b.slot);
+      return (
+        targetStr === startStr ||
+        (targetStr > startStr && (isFull ? targetStr < endStr : targetStr <= endStr))
+      );
+    });
+    return !hasActiveBooking;
+  };
 
   const displayedFacilities = facilities.filter((f) => {
     if (filterType === "ALL") return true;
@@ -1397,6 +1425,320 @@ export default function AdminCalendarPage() {
           </div>
         </div>
       )}
+
+      {/* VIEW-ONLY ADMIN: 8 Facilities Availability Table & Mini Calendar Trigger */}
+      {!isSuper && currentUser && viewMode === "MONTH" && facilities.length > 0 && (
+        <div className="bg-white rounded-3xl border-2 border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-4 sm:px-6 py-4 bg-gradient-to-r from-slate-50 via-emerald-50/30 to-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
+                <Building className="w-4 h-4 text-emerald-700" />
+                <span>સુવિધા મુજબ ખાલી તારીખો ({currentDate.toLocaleDateString("en-IN", { month: "long", year: "numeric" })})</span>
+              </h2>
+              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                કોઈપણ સુવિધા પર ક્લિક કરો — માત્ર ખાલી (ઉપલબ્ધ) તારીખોનું મિની કેલેન્ડર ખુલશે.
+              </p>
+            </div>
+            <span className="self-start sm:self-center text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200">
+              કુલ {facilities.length} સુવિધાઓ
+            </span>
+          </div>
+
+          {/* Desktop & Tablet Table View */}
+          <div className="hidden sm:block overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50/90 border-b border-slate-200 text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4">#</th>
+                  <th className="py-3 px-4">સુવિધા (Facility)</th>
+                  <th className="py-3 px-4">ક્ષમતા (Capacity)</th>
+                  <th className="py-3 px-4 text-center">આ મહિનામાં ખાલી દિવસો</th>
+                  <th className="py-3 px-4">પ્રથમ ઉપલબ્ધ તારીખ</th>
+                  <th className="py-3 px-4 text-right">મિની કેલેન્ડર</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {facilities.map((fac, idx) => {
+                  const totalDaysInMonth = new Date(year, month + 1, 0).getDate();
+                  const availableDatesInMonth: Date[] = [];
+                  for (let d = 1; d <= totalDaysInMonth; d++) {
+                    const dt = new Date(year, month, d);
+                    if (isFacilityAvailableOnDate(fac, dt)) {
+                      availableDatesInMonth.push(dt);
+                    }
+                  }
+                  const firstAvail = availableDatesInMonth[0];
+
+                  return (
+                    <tr
+                      key={fac.id}
+                      onClick={() => {
+                        setMiniCalFacility(fac);
+                        setMiniCalMonthDate(new Date(year, month, 1));
+                      }}
+                      className="hover:bg-emerald-50/40 transition cursor-pointer group"
+                    >
+                      <td className="py-3 px-4 font-bold text-slate-400 font-mono">{idx + 1}</td>
+                      <td className="py-3 px-4">
+                        <div className="font-extrabold text-slate-900 group-hover:text-emerald-900 transition">
+                          {fac.name}
+                        </div>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase">{fac.type}</span>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 font-medium">
+                        {getFacilityCapacityTextGu(fac)}
+                      </td>
+                      <td className="py-3 px-4 text-center">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black border ${
+                            availableDatesInMonth.length > 0
+                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                              : "bg-rose-50 text-rose-700 border-rose-200"
+                          }`}
+                        >
+                          {availableDatesInMonth.length} / {totalDaysInMonth} દિવસ ખાલી
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-bold text-slate-700">
+                        {firstAvail
+                          ? firstAvail.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                          : "સંપૂર્ણ બુક"}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMiniCalFacility(fac);
+                            setMiniCalMonthDate(new Date(year, month, 1));
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer"
+                        >
+                          <CalendarIcon className="w-3.5 h-3.5" />
+                          <span>કેલેન્ડર જુઓ</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Card List View */}
+          <div className="sm:hidden divide-y divide-slate-100">
+            {facilities.map((fac) => {
+              const totalDaysInMonth = new Date(year, month + 1, 0).getDate();
+              const availableDatesInMonth: Date[] = [];
+              for (let d = 1; d <= totalDaysInMonth; d++) {
+                const dt = new Date(year, month, d);
+                if (isFacilityAvailableOnDate(fac, dt)) {
+                  availableDatesInMonth.push(dt);
+                }
+              }
+              const firstAvail = availableDatesInMonth[0];
+
+              return (
+                <button
+                  key={fac.id}
+                  type="button"
+                  onClick={() => {
+                    setMiniCalFacility(fac);
+                    setMiniCalMonthDate(new Date(year, month, 1));
+                  }}
+                  className="w-full text-left p-3.5 hover:bg-emerald-50/40 active:bg-emerald-50 transition flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="font-extrabold text-sm text-slate-900 truncate">{fac.name}</div>
+                    <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-500">
+                      <span>{getFacilityCapacityTextGu(fac)}</span>
+                      {firstAvail && (
+                        <span className="text-emerald-700 font-bold">
+                          • પ્રથમ ખાલી: {firstAvail.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                        availableDatesInMonth.length > 0
+                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                          : "bg-rose-50 text-rose-700 border-rose-200"
+                      }`}
+                    >
+                      {availableDatesInMonth.length} ખાલી
+                    </span>
+                    <span className="text-[10px] font-bold text-emerald-700 flex items-center gap-0.5">
+                      <CalendarIcon className="w-3 h-3" />
+                      <span>જુઓ →</span>
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* VIEW-ONLY ADMIN: Available-Only Mini Calendar Modal */}
+      {!isSuper && miniCalFacility && (() => {
+        const mYear = miniCalMonthDate.getFullYear();
+        const mMonth = miniCalMonthDate.getMonth();
+        const mDaysInMonth = new Date(mYear, mMonth + 1, 0).getDate();
+        const mFirstDay = new Date(mYear, mMonth, 1).getDay();
+        const mMonthLabel = miniCalMonthDate.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+        const miniWeekDays = ["રવિ", "સોમ", "મંગળ", "બુધ", "ગુરુ", "શુક્ર", "શનિ"];
+
+        const dayStates = Array.from({ length: mDaysInMonth }, (_, i) => {
+          const dNum = i + 1;
+          const dObj = new Date(mYear, mMonth, dNum);
+          return {
+            dayNum: dNum,
+            dateObj: dObj,
+            isAvailable: isFacilityAvailableOnDate(miniCalFacility, dObj),
+          };
+        });
+        const availableCountInMini = dayStates.filter((s) => s.isAvailable).length;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+            onClick={() => setMiniCalFacility(null)}
+          >
+            <div
+              className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-emerald-50 via-white to-emerald-50 border-b border-slate-200 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 block">
+                    ઉપલબ્ધ તારીખોનું મિની કેલેન્ડર
+                  </span>
+                  <h3 className="text-base font-black text-slate-900 truncate mt-0.5">
+                    {miniCalFacility.name}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {getFacilityCapacityTextGu(miniCalFacility)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMiniCalFacility(null)}
+                  className="p-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-900 border border-slate-200 transition cursor-pointer shrink-0"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Month Navigator */}
+              <div className="px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMiniCalMonthDate(new Date(mYear, mMonth - 1, 1))}
+                  className="p-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 transition cursor-pointer shadow-2xs"
+                  title="પાછલો મહિનો"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <div className="text-center">
+                  <div className="text-sm font-black text-slate-900">{mMonthLabel}</div>
+                  <div className="text-[11px] font-bold text-emerald-700">
+                    🟢 {availableCountInMini} / {mDaysInMonth} દિવસ ખાલી (બુક તારીખો સ્કીપ કરેલ છે)
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMiniCalMonthDate(new Date(mYear, mMonth + 1, 1))}
+                  className="p-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 transition cursor-pointer shadow-2xs"
+                  title="આગામી મહિનો"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Mini Calendar Grid (Only Available Dates Shown; Occupied Dates Skipped) */}
+              <div className="p-4 sm:p-5">
+                {availableCountInMini === 0 ? (
+                  <div className="py-8 text-center space-y-3">
+                    <div className="text-sm font-bold text-slate-700">
+                      આ મહિનામાં આ સુવિધા માટે કોઈ તારીખ ખાલી નથી.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMiniCalMonthDate(new Date(mYear, mMonth + 1, 1))}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      આગામી મહિનો જુઓ →
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-7 gap-1.5 text-center mb-2">
+                      {miniWeekDays.map((wd) => (
+                        <div key={wd} className="text-[10px] font-black text-slate-400 uppercase">
+                          {wd}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {Array.from({ length: mFirstDay }).map((_, padIdx) => (
+                        <div key={`mini-pad-${padIdx}`} className="min-h-[44px]" />
+                      ))}
+                      {dayStates.map((st) =>
+                        st.isAvailable ? (
+                          <button
+                            key={`mini-day-${st.dayNum}`}
+                            type="button"
+                            onClick={() => {
+                              setCurrentDate(new Date(mYear, mMonth, 1));
+                              setSelectedDate(st.dateObj);
+                              setMiniCalFacility(null);
+                              if (typeof window !== "undefined") {
+                                setTimeout(() => {
+                                  const el = document.getElementById("day-inspector-section");
+                                  if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                                }, 80);
+                              }
+                            }}
+                            className="min-h-[44px] rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-950 hover:text-white border border-emerald-300 font-black flex flex-col items-center justify-center transition shadow-2xs active:scale-95 cursor-pointer group"
+                            title={`${st.dayNum} ${mMonthLabel} - ખાલી છે`}
+                          >
+                            <span className="text-sm leading-none font-mono">{st.dayNum}</span>
+                            <span className="text-[8px] font-bold text-emerald-700 group-hover:text-emerald-100 mt-0.5">
+                              ખાલી
+                            </span>
+                          </button>
+                        ) : (
+                          <div
+                            key={`mini-skip-${st.dayNum}`}
+                            className="min-h-[44px] rounded-xl bg-slate-50/40 border border-dashed border-slate-200/50"
+                            aria-hidden="true"
+                          />
+                        )
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+                <span>કોઈપણ ખાલી તારીખ પર ક્લિક કરીને વિગત જુઓ</span>
+                <button
+                  type="button"
+                  onClick={() => setMiniCalFacility(null)}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold cursor-pointer"
+                >
+                  બંધ કરો
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* VIEW MODE 2: WEEK VIEW */}
       {viewMode === "WEEK" && (
