@@ -409,17 +409,53 @@ function BookingReceiptContent() {
                   </td>
                 </tr>
               )}
-            </tbody>
-            {(isMultiBooking && effectiveMode === "ALL") || effectiveServicesAmount > 0 ? (
-              <tfoot className="bg-slate-50 font-bold border-t-2 border-slate-300">
-                <tr>
-                  <td colSpan={5} className="p-2.5 text-right text-slate-700 border-r border-slate-300">
-                    {effectiveServicesAmount > 0
-                      ? `કુલ સુવિધા ભાડું + સફાઈ સેવાઓ (Total Base Rent + Services):`
-                      : `કુલ મૂળ સુવિધા ભાડું (Total Base Rent - ${displayBookings.length} Facilities):`}
+              {effectiveDiscountAmount > 0 && (
+                <tr className="border-b border-slate-300 bg-emerald-50/30 text-emerald-800">
+                  <td className="p-2.5 text-center font-bold border-r border-slate-300">
+                    —
                   </td>
-                  <td className="p-2.5 font-mono font-black text-right text-slate-900 tabular-nums">
-                    ₹{(totalBaseRent + effectiveServicesAmount).toLocaleString("en-IN")}
+                  <td className="p-2.5 font-bold border-r border-slate-300">
+                    Samaj Discount ({booking.discountPercent}% - {booking.discountCode || "Entitlement"})
+                  </td>
+                  <td className="p-2.5 border-r border-slate-300 text-slate-500">—</td>
+                  <td className="p-2.5 border-r border-slate-300 text-emerald-700 font-medium">Discount</td>
+                  <td className="p-2.5 border-r border-slate-300 text-slate-500">—</td>
+                  <td className="p-2.5 font-mono font-bold text-right text-emerald-800 tabular-nums whitespace-nowrap">
+                    - ₹{effectiveDiscountAmount.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              )}
+              {effectiveDeposit > 0 && (
+                <tr className="border-b border-slate-300 bg-amber-50/40">
+                  <td className="p-2.5 text-center font-bold text-amber-800 border-r border-slate-300">
+                    {displayBookings.length + (effectiveServicesAmount > 0 ? 1 : 0) + 1}
+                  </td>
+                  <td className="p-2.5 font-bold border-r border-slate-300 text-amber-950">
+                    <div>🛡️ Refundable Caution Deposit (પરત મળવાપાત્ર અનામત ડિપોઝિટ)</div>
+                  </td>
+                  <td className="p-2.5 font-semibold border-r border-slate-300 text-slate-600">
+                    —
+                  </td>
+                  <td className="p-2.5 border-r border-slate-300 font-medium text-amber-800">
+                    Refundable Deposit
+                  </td>
+                  <td className="p-2.5 font-semibold border-r border-slate-300 text-slate-600">
+                    —
+                  </td>
+                  <td className="p-2.5 font-mono font-bold text-right text-amber-950 tabular-nums whitespace-nowrap">
+                    ₹{effectiveDeposit.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+            {(isMultiBooking && effectiveMode === "ALL") || effectiveServicesAmount > 0 || effectiveDeposit > 0 ? (
+              <tfoot className="bg-amber-50/80 font-bold border-t-2 border-slate-300">
+                <tr>
+                  <td colSpan={5} className="p-2.5 text-right text-slate-900 border-r border-slate-300">
+                    કુલ ચૂકવવાપાત્ર રકમ (Total Payable - Rent{effectiveServicesAmount > 0 ? " + Services" : ""}{effectiveDeposit > 0 ? " + Deposit" : ""}):
+                  </td>
+                  <td className="p-2.5 font-mono font-black text-right text-red-900 text-sm tabular-nums whitespace-nowrap">
+                    ₹{effectiveNetPayable.toLocaleString("en-IN")}
                   </td>
                 </tr>
               </tfoot>
