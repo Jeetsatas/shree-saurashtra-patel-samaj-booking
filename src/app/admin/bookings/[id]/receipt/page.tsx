@@ -58,7 +58,7 @@ function BookingReceiptContent() {
 
   const totalBaseRent = useMemo(() => {
     if (effectiveMode === "ALL" && partyGroup) {
-      return partyGroup.total;
+      return partyGroup.facilityRentTotal;
     }
     return Number(booking?.facilityAmount || booking?.totalAmount || 0);
   }, [effectiveMode, partyGroup, booking]);
@@ -80,6 +80,7 @@ function BookingReceiptContent() {
           const parsed = typeof b.selectedServices === "string" ? JSON.parse(b.selectedServices) : b.selectedServices;
           if (Array.isArray(parsed)) {
             for (const s of parsed) {
+              if (!s || s.code === "HALL_OPTION_AC" || s.code === "HALL_OPTION_NON_AC") continue;
               if (!list.some((item) => item.code === s.code || item.name === s.name)) {
                 list.push(s);
               }
@@ -375,19 +376,54 @@ function BookingReceiptContent() {
                   </td>
                 </tr>
               ))}
+              {effectiveServicesAmount > 0 && (
+                <tr className="border-b border-slate-300 bg-emerald-50/40">
+                  <td className="p-2.5 text-center font-bold text-emerald-700 border-r border-slate-300">
+                    {displayBookings.length + 1}
+                  </td>
+                  <td className="p-2.5 font-bold border-r border-slate-300 text-emerald-950">
+                    <div>✨ સફાઈ અને વધારાની સેવાઓ (Cleaning & Add-on Services)</div>
+                    {allSelectedServices.length > 0 && (
+                      <div className="text-[10px] text-emerald-800 font-normal mt-0.5">
+                        {allSelectedServices
+                          .map((s: any) =>
+                            s.waived
+                              ? `${s.name} (Waived ₹0)`
+                              : `${s.name} (₹${Number(s.price || 0).toLocaleString("en-IN")})`
+                          )
+                          .join(" • ")}
+                      </div>
+                    )}
+                  </td>
+                  <td className="p-2.5 font-semibold border-r border-slate-300 text-slate-600">
+                    —
+                  </td>
+                  <td className="p-2.5 border-r border-slate-300 font-medium text-emerald-800">
+                    Optional Add-on
+                  </td>
+                  <td className="p-2.5 font-semibold border-r border-slate-300 text-slate-600">
+                    —
+                  </td>
+                  <td className="p-2.5 font-mono font-bold text-right text-emerald-900 tabular-nums whitespace-nowrap">
+                    ₹{effectiveServicesAmount.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              )}
             </tbody>
-            {isMultiBooking && effectiveMode === "ALL" && (
+            {(isMultiBooking && effectiveMode === "ALL") || effectiveServicesAmount > 0 ? (
               <tfoot className="bg-slate-50 font-bold border-t-2 border-slate-300">
                 <tr>
                   <td colSpan={5} className="p-2.5 text-right text-slate-700 border-r border-slate-300">
-                    કુલ મૂળ સુવિધા ભાડું (Total Base Rent - {displayBookings.length} Facilities):
+                    {effectiveServicesAmount > 0
+                      ? `કુલ સુવિધા ભાડું + સફાઈ સેવાઓ (Total Base Rent + Services):`
+                      : `કુલ મૂળ સુવિધા ભાડું (Total Base Rent - ${displayBookings.length} Facilities):`}
                   </td>
                   <td className="p-2.5 font-mono font-black text-right text-slate-900 tabular-nums">
-                    ₹{totalBaseRent.toLocaleString("en-IN")}
+                    ₹{(totalBaseRent + effectiveServicesAmount).toLocaleString("en-IN")}
                   </td>
                 </tr>
               </tfoot>
-            )}
+            ) : null}
           </table>
         </div>
 
@@ -431,10 +467,16 @@ function BookingReceiptContent() {
               {effectiveServicesAmount > 0 && (
                 <tr className="border-b border-slate-200 bg-blue-50/40 text-blue-900">
                   <td className="p-2 border-r border-slate-300">
-                    Optional Add-on Services:
+                    Optional Add-on / Cleaning Services:
                     {allSelectedServices.length > 0 && (
                       <span className="block text-[10px] text-slate-500 font-normal">
-                        {allSelectedServices.map((s: any) => `${s.name} (₹${s.price})`).join(", ")}
+                        {allSelectedServices
+                          .map((s: any) =>
+                            s.waived
+                              ? `${s.name} (Waived ₹0)`
+                              : `${s.name} (₹${Number(s.price || 0).toLocaleString("en-IN")})`
+                          )
+                          .join(", ")}
                       </span>
                     )}
                   </td>
