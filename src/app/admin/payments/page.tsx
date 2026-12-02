@@ -3417,40 +3417,40 @@ function AdminPaymentStatusContent() {
               </div>
 
               {/* Summary Totals */}
-              <div className="p-4 rounded-xl bg-slate-900 text-white space-y-2">
+              <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs text-slate-800 space-y-2">
                 {viewingParty.servicesAmount > 0 && (
                   <>
-                    <div className="flex justify-between text-slate-400 text-xs">
+                    <div className="flex justify-between text-slate-600 text-xs">
                       <span>સુવિધા ભાડું (Facility Rent):</span>
-                      <span className="font-mono">₹{viewingParty.facilityRentTotal.toLocaleString("en-IN")}</span>
+                      <span className="font-mono font-semibold text-slate-900">₹{viewingParty.facilityRentTotal.toLocaleString("en-IN")}</span>
                     </div>
-                    <div className="flex justify-between text-amber-300 text-xs">
+                    <div className="flex justify-between text-amber-800 text-xs font-semibold">
                       <span>વધારાની સેવાઓ (Additional Services):</span>
-                      <span className="font-mono">+₹{viewingParty.servicesAmount.toLocaleString("en-IN")}</span>
+                      <span className="font-mono font-bold">+₹{viewingParty.servicesAmount.toLocaleString("en-IN")}</span>
                     </div>
                   </>
                 )}
-                <div className="flex justify-between text-slate-300">
+                <div className="flex justify-between text-slate-700">
                   <span>કુલ રકમ (Total Rent):</span>
-                  <span className="font-mono font-bold">₹{viewingParty.total.toLocaleString("en-IN")}</span>
+                  <span className="font-mono font-bold text-slate-900">₹{viewingParty.total.toLocaleString("en-IN")}</span>
                 </div>
-                <div className="flex justify-between text-slate-300">
+                <div className="flex justify-between text-slate-700">
                   <span>ડિસ્કાઉન્ટ બાદ (After Discount):</span>
-                  <span className="font-mono font-bold">₹{viewingParty.totalWithDiscount.toLocaleString("en-IN")}</span>
+                  <span className="font-mono font-bold text-slate-900">₹{viewingParty.totalWithDiscount.toLocaleString("en-IN")}</span>
                 </div>
-                <div className="flex justify-between text-slate-300">
+                <div className="flex justify-between text-slate-700">
                   <span>ડિપોઝિટ (Caution Deposit):</span>
-                  <span className="font-mono font-bold">₹{viewingParty.deposit.toLocaleString("en-IN")}</span>
+                  <span className="font-mono font-bold text-slate-900">₹{viewingParty.deposit.toLocaleString("en-IN")}</span>
                 </div>
-                <div className="flex justify-between text-amber-400 font-black text-sm border-t border-slate-800 pt-2">
+                <div className="flex justify-between text-amber-900 font-black text-sm border-t border-slate-200 pt-2">
                   <span>ચુકવવાપાત્ર નેટ (Net):</span>
                   <span className="font-mono">₹{viewingParty.net.toLocaleString("en-IN")}</span>
                 </div>
-                <div className="flex justify-between text-emerald-400 font-bold">
+                <div className="flex justify-between text-emerald-700 font-bold">
                   <span>જમા રકમ (Jama Paid):</span>
                   <span className="font-mono">₹{viewingParty.totalJama.toLocaleString("en-IN")}</span>
                 </div>
-                <div className="flex justify-between text-rose-400 font-black text-sm border-t border-slate-800 pt-2">
+                <div className="flex justify-between text-rose-700 font-black text-sm border-t border-slate-200 pt-2">
                   <span>બાકી નેટ રકમ (Balance):</span>
                   <span className="font-mono">₹{viewingParty.netRemaining.toLocaleString("en-IN")}</span>
                 </div>
