@@ -138,6 +138,7 @@ function BookingsManagementContent() {
   };
   const [formData, setFormData] = useState(initialBookingFormData);
   const [customDeposit, setCustomDeposit] = useState<number | null>(null);
+  const [customServicesAmount, setCustomServicesAmount] = useState<number | null>(null);
 
   // Multi-Facility, Multi-Date, Multi-Timing Checkbox States
   const defaultTodayDateStr = new Date().toISOString().split("T")[0];
@@ -333,7 +334,7 @@ function BookingsManagementContent() {
     servicesAmount: 0,
   });
   const [editPartyCleaningMap, setEditPartyCleaningMap] = useState<
-    Record<string, { selectedCodes: string[]; waived: boolean }>
+    Record<string, { selectedCodes: string[]; waived: boolean; customAmount?: number | null }>
   >({});
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState("");
@@ -371,6 +372,7 @@ function BookingsManagementContent() {
     setShowCreateModal(true);
     setDateCopySuccess(false);
     setCustomDeposit(null);
+    setCustomServicesAmount(null);
     setGroundHallAc("NON_AC");
     setDateGroundHallAcMap({});
     setApplicantCategory("SAMAJ");
@@ -407,6 +409,8 @@ function BookingsManagementContent() {
     setAddingToParty(null);
     setDateCopySuccess(false);
     setCustomDeposit(null);
+    setCustomServicesAmount(null);
+    setCustomServicesAmount(null);
     setApplicantCategory("SAMAJ");
     setDateGroundHallSubOptionMap({});
     setDateDormSubOptionMap({});
@@ -435,6 +439,7 @@ function BookingsManagementContent() {
     setDateCopySuccess(false);
     // Keep deposit at 0 by default since existing party booking already holds deposit
     setCustomDeposit(0);
+    setCustomServicesAmount(null);
     setGroundHallAc("NON_AC");
     setDateGroundHallAcMap({});
     setApplicantCategory("SAMAJ");
@@ -1389,7 +1394,7 @@ function BookingsManagementContent() {
     });
   }, [bookingItems, facilities]);
 
-  const totalServicesAmount = useMemo(() => {
+  const autoServicesAmount = useMemo(() => {
     if (!hasEligibleCleaningFacility) return 0;
     let sum = 0;
     for (const dStr of selectedDates) {
@@ -1405,6 +1410,14 @@ function BookingsManagementContent() {
     }
     return sum;
   }, [selectedDates, dateFacilityMap, dateServicesMap, facilities, services, hasEligibleCleaningFacility]);
+
+  const totalServicesAmount = useMemo(() => {
+    if (!hasEligibleCleaningFacility) return 0;
+    if (customServicesAmount !== null && !isNaN(customServicesAmount)) {
+      return Math.max(0, customServicesAmount);
+    }
+    return autoServicesAmount;
+  }, [hasEligibleCleaningFacility, customServicesAmount, autoServicesAmount]);
 
   const totalDepositAmount = useMemo(() => {
     const uniqueFacilityIds = Array.from(new Set(bookingItems.map((it) => it.facilityId)));
@@ -1504,25 +1517,44 @@ function BookingsManagementContent() {
 
       if (eligible && !assignedServiceDates.has(item.startDate)) {
         assignedServiceDates.add(item.startDate);
-        const entry = dateServicesMap[item.startDate];
-        if (entry && entry.selectedCodes.length > 0) {
-          itemSelectedServices = entry.selectedCodes.map((code) => {
-            const s = services.find((srv) => srv.code === code);
-            const origPrice = Number(s?.price || 0);
-            return {
-              code,
-              name: s?.name || code,
-              price: entry.waived ? 0 : origPrice,
-              originalPrice: origPrice,
-              waived: entry.waived,
-            };
-          });
-          itemServicesAmount = entry.waived
-            ? 0
-            : entry.selectedCodes.reduce((acc, code) => {
-                const s = services.find((srv) => srv.code === code);
-                return acc + Number(s?.price || 0);
-              }, 0);
+        if (customServicesAmount !== null && !isNaN(customServicesAmount)) {
+          if (assignedServiceDates.size === 1) {
+            const customAmt = Math.max(0, customServicesAmount);
+            const firstSrv = services[0];
+            if (customAmt > 0) {
+              itemSelectedServices = [
+                {
+                  code: firstSrv?.code || "SERVICE_CLEANING",
+                  name: firstSrv?.name || "Cleaning & Optional Services",
+                  price: customAmt,
+                  originalPrice: customAmt,
+                  waived: false,
+                },
+              ];
+              itemServicesAmount = customAmt;
+            }
+          }
+        } else {
+          const entry = dateServicesMap[item.startDate];
+          if (entry && entry.selectedCodes.length > 0) {
+            itemSelectedServices = entry.selectedCodes.map((code) => {
+              const s = services.find((srv) => srv.code === code);
+              const origPrice = Number(s?.price || 0);
+              return {
+                code,
+                name: s?.name || code,
+                price: entry.waived ? 0 : origPrice,
+                originalPrice: origPrice,
+                waived: entry.waived,
+              };
+            });
+            itemServicesAmount = entry.waived
+              ? 0
+              : entry.selectedCodes.reduce((acc, code) => {
+                  const s = services.find((srv) => srv.code === code);
+                  return acc + Number(s?.price || 0);
+                }, 0);
+          }
         }
       }
 
@@ -1694,7 +1726,7 @@ function BookingsManagementContent() {
     } catch {}
 
     // Initialize day-wise cleaning map across all eligible bookings in this party
-    const initCleaningMap: Record<string, { selectedCodes: string[]; waived: boolean }> = {};
+    const initCleaningMap: Record<string, { selectedCodes: string[]; waived: boolean; customAmount?: number | null }> = {};
     for (const item of [b, ...related]) {
       if (isCleaningServiceEligibleFacility(item.facility)) {
         const cleanInfo = getBookingCleaningStatus(item);
@@ -1704,9 +1736,18 @@ function BookingsManagementContent() {
             : cleanInfo.chargedAmount > 0 && services[0]?.code
               ? [services[0].code]
               : [];
+        const defaultCodesSum = codes.reduce((sum, code) => {
+          const sObj = services.find((srv) => srv.code === code);
+          return sum + Number(sObj?.price || 0);
+        }, 0);
+        const hasCustomDiff =
+          !cleanInfo.isWaived &&
+          cleanInfo.chargedAmount > 0 &&
+          defaultCodesSum !== cleanInfo.chargedAmount;
         initCleaningMap[item.id] = {
           selectedCodes: codes,
           waived: cleanInfo.isWaived,
+          customAmount: hasCustomDiff ? cleanInfo.chargedAmount : null,
         };
       }
     }
@@ -1771,23 +1812,42 @@ function BookingsManagementContent() {
         return isCleaningServiceEligibleFacility(fac);
       })
       .map((item) => {
-        const entry = editPartyCleaningMap[item.id] || { selectedCodes: [], waived: false };
+        const entry = editPartyCleaningMap[item.id] || { selectedCodes: [], waived: false, customAmount: null };
         const origTotal = entry.selectedCodes.reduce((sum, code) => {
           const sObj = services.find((s) => s.code === code);
           return sum + Number(sObj?.price || 0);
         }, 0);
-        const sAmt = entry.waived ? 0 : origTotal;
-        const servObjs = entry.selectedCodes.map((code) => {
-          const sObj = services.find((s) => s.code === code);
-          const origPrice = Number(sObj?.price || 0);
-          return {
-            code,
-            name: sObj?.name || code,
-            price: entry.waived ? 0 : origPrice,
-            originalPrice: origPrice,
-            waived: entry.waived,
-          };
-        });
+        const hasCustom = entry.customAmount !== undefined && entry.customAmount !== null && !isNaN(entry.customAmount);
+        const sAmt = entry.waived ? 0 : hasCustom ? Math.max(0, Number(entry.customAmount)) : origTotal;
+        const servObjs =
+          hasCustom && entry.selectedCodes.length === 0 && sAmt > 0
+            ? [
+                {
+                  code: services[0]?.code || "SERVICE_CLEANING",
+                  name: services[0]?.name || "Cleaning & Optional Services",
+                  price: entry.waived ? 0 : sAmt,
+                  originalPrice: sAmt,
+                  waived: entry.waived,
+                },
+              ]
+            : entry.selectedCodes.map((code, cIdx) => {
+                const sObj = services.find((s) => s.code === code);
+                const origPrice = Number(sObj?.price || 0);
+                const itemPrice = entry.waived
+                  ? 0
+                  : hasCustom
+                    ? cIdx === 0
+                      ? sAmt
+                      : 0
+                    : origPrice;
+                return {
+                  code,
+                  name: sObj?.name || code,
+                  price: itemPrice,
+                  originalPrice: origPrice,
+                  waived: entry.waived,
+                };
+              });
         return {
           id: item.id,
           selectedServices: servObjs,
@@ -3977,18 +4037,20 @@ function BookingsManagementContent() {
                     let activeCleaningDays = 0;
 
                     for (const eb of eligibleEditBookings) {
-                      const entry = editPartyCleaningMap[eb.id] || { selectedCodes: [], waived: false };
-                      if (entry.selectedCodes.length > 0) {
+                      const entry = editPartyCleaningMap[eb.id] || { selectedCodes: [], waived: false, customAmount: null };
+                      const hasCustom = entry.customAmount !== undefined && entry.customAmount !== null && !isNaN(entry.customAmount);
+                      if (entry.selectedCodes.length > 0 || (hasCustom && Number(entry.customAmount) > 0)) {
                         activeCleaningDays += 1;
                         const dayOrig = entry.selectedCodes.reduce((sum, code) => {
                           const sObj = services.find((item) => item.code === code);
                           return sum + Number(sObj?.price || 0);
                         }, 0);
-                        totalOrigCleaning += dayOrig;
+                        const effectiveDayBase = hasCustom ? Math.max(0, Number(entry.customAmount)) : dayOrig;
+                        totalOrigCleaning += dayOrig > 0 ? dayOrig : effectiveDayBase;
                         if (entry.waived) {
-                          totalWaivedCleaning += dayOrig;
+                          totalWaivedCleaning += dayOrig > 0 ? dayOrig : effectiveDayBase;
                         } else {
-                          totalChargedCleaning += dayOrig;
+                          totalChargedCleaning += effectiveDayBase;
                         }
                       }
                     }
@@ -4040,39 +4102,114 @@ function BookingsManagementContent() {
                                     </span>
                                   </div>
 
-                                  {entry.selectedCodes.length > 0 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const nextWaived = !entry.waived;
-                                        setEditPartyCleaningMap((prev) => ({
-                                          ...prev,
-                                          [eb.id]: { ...entry, waived: nextWaived },
-                                        }));
-                                        if (eb.id === editingBooking.id) {
-                                          const nextPrimaryAmt = nextWaived ? 0 : dayOrig;
-                                          setEditFormData((prev) => ({
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    {/* Custom Cleaning Amount Input for this Day */}
+                                    <div className="flex items-center gap-1">
+                                      <div className="relative">
+                                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-emerald-800">₹</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          step="any"
+                                          value={
+                                            entry.waived
+                                              ? 0
+                                              : entry.customAmount !== undefined && entry.customAmount !== null
+                                                ? entry.customAmount
+                                                : dayOrig
+                                          }
+                                          onChange={(e) => {
+                                            const rawVal = e.target.value;
+                                            const nextCustom = rawVal === "" ? 0 : Math.max(0, Number(rawVal));
+                                            setEditPartyCleaningMap((prev) => ({
+                                              ...prev,
+                                              [eb.id]: {
+                                                ...entry,
+                                                waived: false,
+                                                customAmount: nextCustom,
+                                              },
+                                            }));
+                                            if (eb.id === editingBooking.id) {
+                                              setEditFormData((prev) => ({
+                                                ...prev,
+                                                servicesAmount: nextCustom,
+                                                totalAmount: Math.max(
+                                                  0,
+                                                  Number(prev.facilityAmount || 0) +
+                                                    nextCustom -
+                                                    Number(editingBooking?.discountAmount || 0)
+                                                ),
+                                              }));
+                                            }
+                                          }}
+                                          className="w-24 pl-5 pr-2 py-1 text-[11px] font-mono font-black bg-emerald-50/50 border border-emerald-300 rounded-lg text-emerald-950 outline-none focus:ring-2 focus:ring-emerald-500"
+                                          title="આ દિવસ માટે કસ્ટમ સફાઈ રકમ દાખલ કરો"
+                                        />
+                                      </div>
+                                      {entry.customAmount !== undefined && entry.customAmount !== null && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditPartyCleaningMap((prev) => ({
+                                              ...prev,
+                                              [eb.id]: { ...entry, customAmount: null },
+                                            }));
+                                            if (eb.id === editingBooking.id) {
+                                              const nextAmt = entry.waived ? 0 : dayOrig;
+                                              setEditFormData((prev) => ({
+                                                ...prev,
+                                                servicesAmount: nextAmt,
+                                                totalAmount: Math.max(
+                                                  0,
+                                                  Number(prev.facilityAmount || 0) +
+                                                    nextAmt -
+                                                    Number(editingBooking?.discountAmount || 0)
+                                                ),
+                                              }));
+                                            }
+                                          }}
+                                          className="text-[10px] font-bold text-emerald-800 hover:underline cursor-pointer"
+                                          title="મૂળ દર પર રીસેટ કરો"
+                                        >
+                                          રીસેટ
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    {entry.selectedCodes.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextWaived = !entry.waived;
+                                          setEditPartyCleaningMap((prev) => ({
                                             ...prev,
-                                            servicesAmount: nextPrimaryAmt,
-                                            totalAmount: Math.max(
-                                              0,
-                                              Number(prev.facilityAmount || 0) +
-                                                nextPrimaryAmt -
-                                                Number(editingBooking?.discountAmount || 0)
-                                            ),
+                                            [eb.id]: { ...entry, waived: nextWaived, customAmount: null },
                                           }));
-                                        }
-                                      }}
-                                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black border transition cursor-pointer ${
-                                        entry.waived
-                                          ? "bg-purple-100 text-purple-900 border-purple-300 hover:bg-purple-200"
-                                          : "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100"
-                                      }`}
-                                      title="ટ્રસ્ટી દ્વારા આ દિવસની સફાઈ રકમ માફ કરો (Waive)"
-                                    >
-                                      {entry.waived ? "✓ માફી આપેલ (Waived ₹0)" : "માફી આપો (Waive)"}
-                                    </button>
-                                  )}
+                                          if (eb.id === editingBooking.id) {
+                                            const nextPrimaryAmt = nextWaived ? 0 : dayOrig;
+                                            setEditFormData((prev) => ({
+                                              ...prev,
+                                              servicesAmount: nextPrimaryAmt,
+                                              totalAmount: Math.max(
+                                                0,
+                                                Number(prev.facilityAmount || 0) +
+                                                  nextPrimaryAmt -
+                                                  Number(editingBooking?.discountAmount || 0)
+                                              ),
+                                            }));
+                                          }
+                                        }}
+                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-black border transition cursor-pointer ${
+                                          entry.waived
+                                            ? "bg-purple-100 text-purple-900 border-purple-300 hover:bg-purple-200"
+                                            : "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100"
+                                        }`}
+                                        title="ટ્રસ્ટી દ્વારા આ દિવસની સફાઈ રકમ માફ કરો (Waive)"
+                                      >
+                                        {entry.waived ? "✓ માફી આપેલ (Waived ₹0)" : "માફી આપો (Waive)"}
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
@@ -6384,6 +6521,49 @@ function BookingsManagementContent() {
                             )}
                           </div>
                         </div>
+
+                        {/* Optional Cleaning Services Custom Amount Row (Only when eligible facility selected) */}
+                        {hasEligibleCleaningFacility && (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-300">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-black text-emerald-950">
+                                ✨ સફાઈ / વધારાની સેવાઓ (Optional Cleaning Services):
+                              </span>
+                              {customServicesAmount !== null && (
+                                <span className="text-[9px] bg-emerald-200 text-emerald-900 px-1.5 py-0.2 rounded font-bold">
+                                  કસ્ટમ
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="relative">
+                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-900">₹</span>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  min="0"
+                                  value={customServicesAmount !== null ? customServicesAmount : autoServicesAmount}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setCustomServicesAmount(val === "" ? 0 : Number(val));
+                                  }}
+                                  className="w-28 pl-6 pr-2 py-1 text-xs font-black bg-white border border-emerald-400 rounded-lg text-emerald-950 outline-none focus:ring-2 focus:ring-emerald-500"
+                                  placeholder="સફાઈ ચાર્જ"
+                                />
+                              </div>
+                              {customServicesAmount !== null && (
+                                <button
+                                  type="button"
+                                  onClick={() => setCustomServicesAmount(null)}
+                                  title="સ્વચાલિત સફાઈ રકમ પર ફરી સેટ કરો"
+                                  className="text-[10px] font-bold text-emerald-800 hover:text-emerald-950 underline cursor-pointer"
+                                >
+                                  રીસેટ
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
 
                         {/* Final Net Payable Row */}
                         <div className="flex justify-between items-center text-slate-900 font-black text-sm pt-2.5 border-t-2 border-slate-300 bg-gradient-to-r from-red-50/50 via-amber-50/50 to-transparent p-2.5 rounded-xl">
