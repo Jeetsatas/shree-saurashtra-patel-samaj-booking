@@ -1362,9 +1362,21 @@ export function getPartyIndexLetter(fullName: string): {
   };
 }
 
+export function getWhatsAppHref(phone?: string | null, message?: string): string {
+  const rawPhone = normalizeGujaratiDigits(phone).replace(/\D/g, "");
+  const cleanPhone =
+    rawPhone.startsWith("91") && rawPhone.length === 12
+      ? rawPhone
+      : rawPhone.length === 10
+        ? `91${rawPhone}`
+        : rawPhone;
+  const encodedMsg = message ? `?text=${encodeURIComponent(message)}` : "";
+  return cleanPhone ? `https://wa.me/${cleanPhone}${encodedMsg}` : `https://wa.me/${encodedMsg}`;
+}
+
 /**
  * Generates an official, dynamic WhatsApp confirmation & financial status message
- * synced with પેમેન્ટ સ્થિતિ (Payment Status) and Caution Deposit states.
+ * synced with પેમેન્ટ સ્થિતિ (Payment Status), Cleaning Services, and Caution Deposit states.
  */
 export function generateDynamicWhatsAppMessage(
   booking: any,
@@ -1387,6 +1399,8 @@ export function generateDynamicWhatsAppMessage(
 
   // Financial details synced with Payment Stithi
   let netRent = 0;
+  let servicesAmt = 0;
+  let cleaningLine = "";
   let depositAmt = 0;
   let totalBilled = 0;
   let paidAmt = 0;
@@ -1396,11 +1410,22 @@ export function generateDynamicWhatsAppMessage(
 
   if (partyGroup) {
     netRent = partyGroup.totalWithDiscount;
+    servicesAmt = partyGroup.servicesAmount || 0;
     depositAmt = partyGroup.deposit;
     totalBilled = partyGroup.net;
     paidAmt = partyGroup.totalJama;
     remainingAmt = partyGroup.netRemaining;
     depositStatus = partyGroup.depositStatus || "HELD";
+
+    if (servicesAmt > 0 || partyGroup.cleaningDaysCount > 0) {
+      if (partyGroup.waivedCleaningDaysCount > 0) {
+        cleaningLine = `• સફાઈ / વધારાની સેવાઓ: ₹${servicesAmt.toLocaleString("en-IN")} (${partyGroup.cleaningDaysCount} દિવસ, ${partyGroup.waivedCleaningDaysCount} દિવસ માફી)`;
+      } else if (partyGroup.cleaningDaysCount > 0) {
+        cleaningLine = `• સફાઈ / વધારાની સેવાઓ: ₹${servicesAmt.toLocaleString("en-IN")} (${partyGroup.cleaningDaysCount} દિવસ)`;
+      } else {
+        cleaningLine = `• સફાઈ / વધારાની સેવાઓ: ₹${servicesAmt.toLocaleString("en-IN")}`;
+      }
+    }
 
     if (partyGroup.bookings.length > 1) {
       const allFacNames = Array.from(
@@ -1409,6 +1434,14 @@ export function generateDynamicWhatsAppMessage(
       facilityLabel = `${allFacNames.join(" + ")} (${partyGroup.bookings.length} સુવિધાઓ)`;
     }
   } else {
+    const cleanInfo = getBookingCleaningStatus(booking);
+    servicesAmt = cleanInfo.chargedAmount;
+    if (cleanInfo.isWaived) {
+      cleaningLine = `• સફાઈ / વધારાની સેવાઓ: ₹0 (માફી / Waived)`;
+    } else if (servicesAmt > 0) {
+      cleaningLine = `• સફાઈ / વધારાની સેવાઓ: ₹${servicesAmt.toLocaleString("en-IN")}`;
+    }
+
     const gross =
       Number(booking.facilityAmount ?? booking.totalAmount ?? 0) +
       Number(booking.servicesAmount ?? 0);
@@ -1470,7 +1503,8 @@ export function generateDynamicWhatsAppMessage(
     `• સમય: ${slotStr}`,
     ``,
     `💰 પેમેન્ટ અને હિસાબ વિગત:`,
-    `• ચોખ્ખું ભાડું (Net Rent): ₹${netRent.toLocaleString("en-IN")}`,
+    ...(cleaningLine ? [cleaningLine] : []),
+    `• ચોખ્ખું ભાડું${cleaningLine ? " (સફાઈ સહિત)" : ""} (Net Rent): ₹${netRent.toLocaleString("en-IN")}`,
     `• ડિપોઝિટ (Caution Deposit): ₹${depositAmt.toLocaleString("en-IN")}`,
     `• કુલ નેટ રકમ (Total Billed): ₹${totalBilled.toLocaleString("en-IN")}`,
     `• અત્યાર સુધી જમા રકમ (Paid): ₹${paidAmt.toLocaleString("en-IN")}`,

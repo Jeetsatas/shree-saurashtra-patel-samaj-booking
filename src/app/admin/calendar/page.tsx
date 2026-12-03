@@ -32,6 +32,7 @@ import {
   sortBookingsFromMorningToNight,
   groupBookingsByParty,
   generateDynamicWhatsAppMessage,
+  getWhatsAppHref,
   PartyBookingGroup,
   parseDateComponents,
   getFacilityCapacityText,
@@ -1327,12 +1328,6 @@ export default function AdminCalendarPage() {
                         {item.bookings.map((b: any) => {
                           const party = bookingPartyMap.get(b.id);
                           const waMessage = generateDynamicWhatsAppMessage(b, party);
-                          const rawPhone = b.customerPhone?.replace(/\D/g, "") || "";
-                          const cleanPhone = rawPhone.startsWith("91") && rawPhone.length === 12
-                            ? rawPhone
-                            : rawPhone.length === 10
-                            ? `91${rawPhone}`
-                            : rawPhone;
                           const pInfo = getSlotPeriodInfo(b.slot);
 
                           return (
@@ -1382,18 +1377,16 @@ export default function AdminCalendarPage() {
                                     <span>ફોન કરો</span>
                                   </a>
                                 )}
-                                {rawPhone && (
-                                  <a
-                                    href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMessage)}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs shadow-xs transition flex items-center justify-center space-x-1"
-                                    title="ડાયનેમિક વોટ્સએપ મેસેજ મોકલો (પેમેન્ટ અને ડિપોઝિટ વિગત સાથે)"
-                                  >
-                                    <MessageSquare className="w-3.5 h-3.5" />
-                                    <span>વોટ્સએપ</span>
-                                  </a>
-                                )}
+                                <a
+                                  href={getWhatsAppHref(b.customerPhone, waMessage)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs shadow-xs transition flex items-center justify-center space-x-1"
+                                  title="ડાયનેમિક વોટ્સએપ મેસેજ મોકલો (પેમેન્ટ અને ડિપોઝિટ વિગત સાથે)"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5" />
+                                  <span>વોટ્સએપ</span>
+                                </a>
                                 <Link
                                   href={`/admin/bookings/${b.id}/receipt`}
                                   target="_blank"

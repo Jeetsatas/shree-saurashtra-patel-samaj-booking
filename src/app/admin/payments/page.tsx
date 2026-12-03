@@ -59,6 +59,7 @@ import {
   updateBookingNotesWithTags,
   getDepositStatusInfo,
   generateDynamicWhatsAppMessage,
+  getWhatsAppHref,
   calculateEventDeposit,
   getCleanPartyName,
   getPartyIndexLetter,
@@ -1608,18 +1609,16 @@ function AdminPaymentStatusContent() {
                                   <span>રસીદ</span>
                                 </button>
 
-                                {cleanPhone && (
-                                  <a
-                                    href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMsg)}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition cursor-pointer flex items-center gap-1 shadow-2xs"
-                                    title="ડાયનેમિક વોટ્સએપ મેસેજ મોકલો (પેમેન્ટ અને ડિપોઝિટ વિગત સાથે)"
-                                  >
-                                    <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
-                                    <span>વોટ્સએપ</span>
-                                  </a>
-                                )}
+                                <a
+                                  href={getWhatsAppHref(party.customerPhone, waMsg)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                                  title="ડાયનેમિક વોટ્સએપ મેસેજ મોકલો (પેમેન્ટ અને ડિપોઝિટ વિગત સાથે)"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span>વોટ્સએપ</span>
+                                </a>
                               </div>
                             </div>
 

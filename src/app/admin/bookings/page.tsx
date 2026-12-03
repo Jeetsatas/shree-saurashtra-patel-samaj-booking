@@ -33,6 +33,8 @@ import {
   getFacilitySubOptions,
   isCleaningServiceEligibleFacility,
   getBookingCleaningStatus,
+  generateDynamicWhatsAppMessage,
+  getWhatsAppHref,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -65,6 +67,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  MessageSquare,
 } from "lucide-react";
 
 export default function BookingsManagementPage() {
@@ -3164,6 +3167,20 @@ function BookingsManagementContent() {
                               <span>કૉલ કરો</span>
                             </a>
                           )}
+
+                          <a
+                            href={getWhatsAppHref(
+                              party.customerPhone,
+                              generateDynamicWhatsAppMessage(party.bookings[0] || {}, party)
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="વોટ્સએપ મેસેજ મોકલો (પેમેન્ટ, સફાઈ સેવા અને ડિપોઝિટ વિગત સાથે)"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-black transition shrink-0"
+                          >
+                            <MessageSquare className="w-3 h-3 text-emerald-700" />
+                            <span>વોટ્સએપ</span>
+                          </a>
                         </div>
                       </div>
 
@@ -3935,7 +3952,22 @@ function BookingsManagementContent() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-200">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                <a
+                  href={getWhatsAppHref(
+                    detailBooking.customerPhone,
+                    generateDynamicWhatsAppMessage(
+                      detailBooking,
+                      partyGroups.find((p) => p.bookingIds.includes(detailBooking.id)) || null
+                    )
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-emerald-50 border border-emerald-300 text-emerald-900 hover:bg-emerald-100 active:scale-[0.98] text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>વોટ્સએપ</span>
+                </a>
                 {isSuperAdmin && (
                   <button
                     onClick={() => {

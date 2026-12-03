@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo, Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
-import { Printer, ArrowLeft, Building2, Edit3, Users, FileText } from "lucide-react";
+import { Printer, ArrowLeft, Building2, Edit3, Users, FileText, Wallet } from "lucide-react";
 import Link from "next/link";
 import {
   formatSlotLabel,
@@ -17,12 +17,13 @@ function BookingReceiptContent() {
   const searchParams = useSearchParams();
   const id = params.id as string;
   const urlMode = searchParams.get("mode");
-  const initialMode = urlMode === "single" ? "SINGLE" : "ALL";
+  const initialMode: "ALL" | "SINGLE" | "JAMA" =
+    urlMode === "single" ? "SINGLE" : urlMode === "jama" ? "JAMA" : "ALL";
 
   const [booking, setBooking] = useState<any>(null);
   const [allBookings, setAllBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [slipMode, setSlipMode] = useState<"ALL" | "SINGLE">(initialMode);
+  const [slipMode, setSlipMode] = useState<"ALL" | "SINGLE" | "JAMA">(initialMode);
 
   useEffect(() => {
     fetchBooking();
@@ -53,8 +54,14 @@ function BookingReceiptContent() {
   }, [allBookings, booking]);
 
   const isMultiBooking = Boolean(partyGroup && partyGroup.bookings.length > 1);
-  const effectiveMode = isMultiBooking ? slipMode : "SINGLE";
-  const displayBookings = effectiveMode === "ALL" && partyGroup ? partyGroup.bookings : booking ? [booking] : [];
+  const effectiveMode: "ALL" | "SINGLE" | "JAMA" =
+    slipMode === "JAMA" ? "JAMA" : isMultiBooking ? slipMode : "SINGLE";
+  const displayBookings =
+    (effectiveMode === "ALL" || effectiveMode === "JAMA") && partyGroup
+      ? partyGroup.bookings
+      : booking
+        ? [booking]
+        : [];
 
   const totalBaseRent = useMemo(() => {
     if (effectiveMode === "ALL" && partyGroup) {
@@ -166,37 +173,65 @@ function BookingReceiptContent() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Multi-booking Consolidated vs Single Slip Mode Switcher */}
-          {isMultiBooking && (
-            <div className="inline-flex items-center bg-slate-300/80 p-0.5 rounded-xl border border-slate-300 text-xs font-bold shadow-inner mr-1">
-              <button
-                type="button"
-                onClick={() => setSlipMode("ALL")}
-                className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-                  effectiveMode === "ALL"
-                    ? "bg-white text-red-900 shadow-sm font-black border border-slate-300"
-                    : "text-slate-700 hover:text-slate-950"
-                }`}
-                title="આ પાર્ટીના તમામ બુકિંગ્સ એક જ સંયુક્ત પહોંચમાં જુઓ"
-              >
-                <Users className="w-3.5 h-3.5 text-red-800" />
-                <span>તમામ {partyGroup?.bookings.length} બુકિંગ્સ (સંયુક્ત પહોંચ)</span>
-              </button>
+          {/* 3-Mode Switcher: Consolidated / Single / Jama Slip */}
+          <div className="inline-flex flex-wrap items-center gap-1 bg-slate-300/80 p-1 rounded-xl border border-slate-300 text-xs font-bold shadow-inner mr-1">
+            {isMultiBooking ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSlipMode("ALL")}
+                  className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                    effectiveMode === "ALL"
+                      ? "bg-white text-red-900 shadow-sm font-black border border-slate-300"
+                      : "text-slate-700 hover:text-slate-950"
+                  }`}
+                  title="આ પાર્ટીના તમામ બુકિંગ્સ એક જ સંયુક્ત પહોંચમાં જુઓ"
+                >
+                  <Users className="w-3.5 h-3.5 text-red-800" />
+                  <span>તમામ {partyGroup?.bookings.length} બુકિંગ્સ (સંયુક્ત પહોંચ)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSlipMode("SINGLE")}
+                  className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                    effectiveMode === "SINGLE"
+                      ? "bg-white text-slate-900 shadow-sm font-black border border-slate-300"
+                      : "text-slate-700 hover:text-slate-950"
+                  }`}
+                  title="માત્ર આ એક સ્લોટની રસીદ જુઓ"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>માત્ર આ એક સ્લિપ</span>
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
                 onClick={() => setSlipMode("SINGLE")}
                 className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                   effectiveMode === "SINGLE"
-                    ? "bg-white text-slate-900 shadow-sm font-black border border-slate-300"
+                    ? "bg-white text-red-900 shadow-sm font-black border border-slate-300"
                     : "text-slate-700 hover:text-slate-950"
                 }`}
-                title="માત્ર આ એક સ્લોટની રસીદ જુઓ"
               >
-                <FileText className="w-3.5 h-3.5" />
-                <span>માત્ર આ એક સ્લિપ</span>
+                <FileText className="w-3.5 h-3.5 text-red-800" />
+                <span>બુકિંગ સ્લિપ</span>
               </button>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              onClick={() => setSlipMode("JAMA")}
+              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                effectiveMode === "JAMA"
+                  ? "bg-white text-emerald-900 shadow-sm font-black border border-emerald-300"
+                  : "text-slate-700 hover:text-slate-950"
+              }`}
+              title="જમા / એડવાન્સ પેમેન્ટની તારીખવાર રસીદ જુઓ"
+            >
+              <Wallet className="w-3.5 h-3.5 text-emerald-700" />
+              <span>જમા સ્લિપ (Jama Slip)</span>
+            </button>
+          </div>
 
           <Link
             href={`/admin/bookings?edit=${booking.id}`}
@@ -249,10 +284,18 @@ function BookingReceiptContent() {
 
         {/* Voucher Title */}
         <div className="my-5 text-center">
-          <span className="inline-block bg-red-100 text-red-900 font-extrabold text-xs px-4 py-1 rounded-full uppercase tracking-wider border border-red-200">
-            {isMultiBooking && effectiveMode === "ALL"
-              ? "OFFICIAL HALL / DORMITORY BOOKING SLIP (પાર્ટી સંયુક્ત પહોંચ)"
-              : "OFFICIAL HALL / DORMITORY BOOKING SLIP"}
+          <span
+            className={`inline-block font-extrabold text-xs px-4 py-1 rounded-full uppercase tracking-wider border ${
+              effectiveMode === "JAMA"
+                ? "bg-emerald-100 text-emerald-950 border-emerald-300"
+                : "bg-red-100 text-red-900 border-red-200"
+            }`}
+          >
+            {effectiveMode === "JAMA"
+              ? "OFFICIAL JAMA / ADVANCE PAYMENT RECEIPT (જમા / એડવાન્સ રસીદ)"
+              : isMultiBooking && effectiveMode === "ALL"
+                ? "OFFICIAL HALL / DORMITORY BOOKING SLIP (પાર્ટી સંયુક્ત પહોંચ)"
+                : "OFFICIAL HALL / DORMITORY BOOKING SLIP"}
           </span>
         </div>
 
@@ -306,6 +349,127 @@ function BookingReceiptContent() {
           </div>
         </div>
 
+        {/* Reservation Particulars Table OR Jama Slip */}
+        {effectiveMode === "JAMA" ? (
+          <div className="mb-6 space-y-5">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                  જમા / એડવાન્સ પેમેન્ટની વિગત (Jama & Advance Payment Ledger)
+                </h3>
+                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-200">
+                  {(partyGroup?.jamaEntries || []).length} રસીદ એન્ટ્રીઓ
+                </span>
+              </div>
+
+              <table className="w-full text-xs text-left border border-slate-400">
+                <thead className="bg-emerald-50 border-b border-slate-400 text-[11px] font-black text-emerald-950">
+                  <tr>
+                    <th className="p-2.5 border-r border-slate-400 w-10 text-center">#</th>
+                    <th className="p-2.5 border-r border-slate-400 w-32">જમા તારીખ (Date)</th>
+                    <th className="p-2.5 border-r border-slate-400">ચુકવણી પદ્ધતિ અને વિગત (Mode / Ref / Note)</th>
+                    <th className="p-2.5 text-right w-36">જમા રકમ (Paid)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(!partyGroup || partyGroup.jamaEntries.length === 0) ? (
+                    <tr className="border-b border-slate-300">
+                      <td colSpan={4} className="p-6 text-center text-slate-500 font-semibold">
+                        અત્યાર સુધી કોઈ જમા / એડવાન્સ પેમેન્ટ નોંધાયેલ નથી (₹0 Paid).
+                      </td>
+                    </tr>
+                  ) : (
+                    [...partyGroup.jamaEntries]
+                      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+                      .map((entry, idx) => {
+                        const dt = entry.date ? new Date(entry.date) : null;
+                        const dateStr =
+                          dt && !isNaN(dt.getTime())
+                            ? `${String(dt.getDate()).padStart(2, "0")}-${String(dt.getMonth() + 1).padStart(2, "0")}-${dt.getFullYear()}`
+                            : entry.date || "-";
+                        return (
+                          <tr key={entry.id || idx} className="border-b border-slate-300">
+                            <td className="p-2.5 text-center font-bold text-slate-500 border-r border-slate-400">
+                              {idx + 1}
+                            </td>
+                            <td className="p-2.5 font-mono font-bold text-slate-800 border-r border-slate-400 whitespace-nowrap">
+                              {dateStr}
+                            </td>
+                            <td className="p-2.5 border-r border-slate-400">
+                              <div className="font-bold text-slate-900">
+                                {entry.method || "Cash at Office"}
+                                {entry.refNo ? (
+                                  <span className="ml-2 text-[10px] font-mono bg-slate-100 px-1.5 py-0.5 rounded border border-slate-300">
+                                    Ref: {entry.refNo}
+                                  </span>
+                                ) : null}
+                              </div>
+                              {entry.notes && (
+                                <div className="text-[11px] text-slate-500 mt-0.5">{entry.notes}</div>
+                              )}
+                            </td>
+                            <td className="p-2.5 font-mono font-black text-right text-emerald-800 tabular-nums whitespace-nowrap">
+                              ₹{Number(entry.amount || 0).toLocaleString("en-IN")}
+                            </td>
+                          </tr>
+                        );
+                      })
+                  )}
+                </tbody>
+                <tfoot className="bg-emerald-100/70 font-black border-t-2 border-slate-500">
+                  <tr>
+                    <td colSpan={3} className="p-2.5 text-right text-emerald-950 border-r border-slate-400">
+                      અત્યાર સુધી કુલ જમા રકમ (Total Jama / Advance Paid):
+                    </td>
+                    <td className="p-2.5 font-mono font-black text-right text-emerald-900 text-sm sm:text-base tabular-nums whitespace-nowrap">
+                      ₹{(partyGroup?.totalJama || 0).toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            {/* Account Balance Summary for Jama Slip */}
+            <div className="border border-slate-300 rounded-lg overflow-hidden">
+              <div className="bg-slate-100 px-3 py-2 border-b border-slate-300 text-xs font-black text-slate-800 uppercase tracking-wide">
+                પાર્ટી ખાતાવહી સારાંશ (Account Balance Summary)
+              </div>
+              <div className="divide-y divide-slate-200 text-xs">
+                <div className="flex justify-between p-2.5">
+                  <span className="text-slate-600 font-semibold">કુલ ભાડું + સફાઈ સેવાઓ (Total Rent & Services):</span>
+                  <span className="font-mono font-bold text-slate-900">
+                    ₹{(partyGroup?.totalWithDiscount ?? effectiveTotalRent).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex justify-between p-2.5">
+                  <span className="text-slate-600 font-semibold">🛡️ ડિપોઝિટ (Caution Deposit):</span>
+                  <span className="font-mono font-bold text-slate-900">
+                    ₹{(partyGroup?.deposit ?? effectiveDeposit).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex justify-between p-2.5 bg-amber-50/70 font-bold">
+                  <span className="text-slate-900">કુલ ચૂકવવાપાત્ર નેટ (Total Net Payable):</span>
+                  <span className="font-mono font-black text-slate-950">
+                    ₹{(partyGroup?.net ?? effectiveNetPayable).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex justify-between p-2.5 bg-emerald-50/70 font-bold text-emerald-900">
+                  <span>કુલ જમા રકમ (Total Jama Paid):</span>
+                  <span className="font-mono font-black">
+                    - ₹{(partyGroup?.totalJama || 0).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex justify-between p-3 bg-rose-50/80 font-black text-sm text-rose-900">
+                  <span>બાકી રહેતી નેટ રકમ (Remaining Balance):</span>
+                  <span className="font-mono">
+                    ₹{(partyGroup?.netRemaining ?? effectiveNetPayable).toLocaleString("en-IN")}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+        <>
         {/* Reservation Particulars Table */}
         <div className="mb-6">
           <div className="flex items-center justify-between mb-1.5">
@@ -576,6 +740,8 @@ function BookingReceiptContent() {
             </tbody>
           </table>
         </div>
+        </>
+        )}
 
         {/* Rules for Receipt */}
         <div className="text-[10px] text-slate-600 space-y-1 mb-8 border-t border-slate-200 pt-3">

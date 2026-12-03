@@ -13,6 +13,7 @@ function LoginForm() {
 
   const [email, setEmail] = useState(emailQuery);
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -21,7 +22,17 @@ function LoginForm() {
     if (emailQuery) {
       setEmail(emailQuery);
       setPassword("");
+      return;
     }
+    try {
+      const savedRaw = localStorage.getItem("ssps_saved_login_creds");
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        if (parsed?.email) setEmail(parsed.email);
+        if (parsed?.password) setPassword(parsed.password);
+        setRememberMe(true);
+      }
+    } catch {}
   }, [emailQuery]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -42,6 +53,13 @@ function LoginForm() {
       }
 
       clearAdminClientCache();
+      try {
+        if (rememberMe) {
+          localStorage.setItem("ssps_saved_login_creds", JSON.stringify({ email: email.trim(), password }));
+        } else {
+          localStorage.removeItem("ssps_saved_login_creds");
+        }
+      } catch {}
       if (data.user?.role === "VIEW_ONLY_ADMIN") {
         router.push("/admin/calendar");
       } else {
@@ -121,9 +139,9 @@ function LoginForm() {
             </div>
           )}
 
-          <form className="space-y-3.5 sm:space-y-4" onSubmit={handleLogin}>
+          <form method="post" className="space-y-3.5 sm:space-y-4" onSubmit={handleLogin}>
             <div>
-              <label className="block text-[11px] sm:text-xs font-bold text-slate-300 mb-1">
+              <label htmlFor="username" className="block text-[11px] sm:text-xs font-bold text-slate-300 mb-1">
                 Administrator Email / Username
               </label>
               <div className="relative">
@@ -131,9 +149,11 @@ function LoginForm() {
                   <Mail className="w-4 h-4" />
                 </div>
                 <input
+                  id="username"
+                  name="username"
                   type="email"
                   required
-                  autoComplete="email"
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="jnpatel@patelsamaj.com"
@@ -143,7 +163,7 @@ function LoginForm() {
             </div>
 
             <div>
-              <label className="block text-[11px] sm:text-xs font-bold text-slate-300 mb-1">
+              <label htmlFor="password" className="block text-[11px] sm:text-xs font-bold text-slate-300 mb-1">
                 Password
               </label>
               <div className="relative">
@@ -151,6 +171,8 @@ function LoginForm() {
                   <Lock className="w-4 h-4" />
                 </div>
                 <input
+                  id="password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
                   required
                   autoFocus={Boolean(emailQuery)}
@@ -170,6 +192,16 @@ function LoginForm() {
                 </button>
               </div>
             </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none pt-0.5">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="w-4 h-4 rounded text-amber-500 bg-slate-950 border-slate-600 focus:ring-amber-500 cursor-pointer"
+              />
+              <span>આ મોબાઇલ / બ્રાઉઝરમાં લોગિન યાદ રાખો (Remember Login)</span>
+            </label>
 
             <button
               type="submit"
