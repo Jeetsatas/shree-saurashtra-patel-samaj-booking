@@ -1022,7 +1022,7 @@ export interface PartyBookingGroup {
  */
 export function normalizeGujaratiDigits(str?: string | null): string {
   if (!str) return "";
-  return str.replace(/[૦-૯]/g, (d) => String(d.charCodeAt(0) - 0x0a66));
+  return str.replace(/[૦-૯]/g, (d) => String(d.charCodeAt(0) - 0x0ae6));
 }
 
 /**
@@ -1369,7 +1369,9 @@ export function getWhatsAppHref(phone?: string | null, message?: string): string
       ? rawPhone
       : rawPhone.length === 10
         ? `91${rawPhone}`
-        : rawPhone;
+        : rawPhone.length >= 11 && rawPhone.length <= 15
+          ? rawPhone
+          : "";
   const encodedMsg = message ? `?text=${encodeURIComponent(message)}` : "";
   return cleanPhone ? `https://wa.me/${cleanPhone}${encodedMsg}` : `https://wa.me/${encodedMsg}`;
 }
