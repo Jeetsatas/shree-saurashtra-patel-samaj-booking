@@ -1425,12 +1425,7 @@ function BookingsManagementContent() {
   const totalDepositAmount = useMemo(() => {
     const uniqueFacilityIds = Array.from(new Set(bookingItems.map((it) => it.facilityId)));
     const bookedFacs = uniqueFacilityIds.map((id) => facilities.find((f) => f.id === id)).filter(Boolean);
-    const hasMajorFacility = bookedFacs.some((f) => {
-      const c = f?.code || "";
-      return c === "PLOT-OUTSIDE" || c === "HALL-GROUND-FLOOR" || c === "HALL-MULTIPURPOSE" || c.startsWith("DORM");
-    });
-    if (hasMajorFacility) return 25000;
-    return bookedFacs.reduce((acc, fac) => acc + (fac?.cautionDeposit || 0), 0);
+    return Math.max(0, ...bookedFacs.map((fac) => Number(fac?.cautionDeposit || 0)));
   }, [bookingItems, facilities]);
 
   const effectiveDeposit = useMemo(() => {
@@ -1716,7 +1711,7 @@ function BookingsManagementContent() {
     const bStart = b.startDate ? new Date(b.startDate).toISOString().slice(0, 10) : "";
     const bFacAmt = Number(b.facilityAmount ?? b.totalAmount ?? 0);
     const bTotalAmt = Number(b.totalAmount ?? b.facilityAmount ?? 0);
-    const bDepositAmt = Number(b.depositAmount !== undefined && b.depositAmount !== null ? b.depositAmount : (b.facility?.cautionDeposit || 25000));
+    const bDepositAmt = Number(b.depositAmount !== undefined && b.depositAmount !== null ? b.depositAmount : 0);
     const bServicesAmt = Number(b.servicesAmount || 0);
     let parsedServiceCodes: string[] = [];
     try {
@@ -2785,15 +2780,15 @@ function BookingsManagementContent() {
                         )}
                       </div>
 
-                      {/* Scrollable Alphabet Ribbon */}
-                      <div className="flex items-center gap-1 overflow-x-auto pb-1 pt-0.5 scrollbar-thin scroll-smooth">
+                      {/* Static Visual Alphabet Keyboard (No Horizontal Scroll) */}
+                      <div className="flex flex-wrap items-center gap-1.5 bg-slate-50/80 p-2 rounded-xl border border-slate-200/80">
                         <button
                           type="button"
                           onClick={() => setAlphabetFilter("ALL")}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-black transition cursor-pointer shrink-0 ${
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition cursor-pointer border border-b-2 ${
                             alphabetFilter === "ALL"
-                              ? "bg-slate-900 text-white shadow-xs"
-                              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                              ? "bg-slate-900 text-white border-slate-950 shadow-xs"
+                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100 shadow-2xs"
                           }`}
                         >
                           બધા ({sortedPartyGroups.length})
@@ -2816,10 +2811,10 @@ function BookingsManagementContent() {
                                   setSelectedPartyKey(match.partyKey);
                                 }
                               }}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer shrink-0 flex items-center gap-1 ${
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1 border border-b-2 ${
                                 isSelected
-                                  ? "bg-gradient-to-r from-red-800 to-red-700 text-white shadow-sm ring-2 ring-red-400 font-black scale-105"
-                                  : "bg-slate-50 hover:bg-red-50 hover:text-red-900 text-slate-700 border border-slate-200/80"
+                                  ? "bg-gradient-to-r from-red-800 to-red-700 text-white border-red-900 shadow-sm ring-2 ring-red-300 font-black"
+                                  : "bg-white hover:bg-red-50 hover:text-red-900 text-slate-700 border-slate-200 shadow-2xs"
                               }`}
                               title={`અક્ષર '${item.letter}' વાળી પાર્ટીઓ જુઓ`}
                             >

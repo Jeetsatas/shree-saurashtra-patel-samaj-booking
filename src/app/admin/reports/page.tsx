@@ -37,7 +37,8 @@ function AuditReportsContent() {
   const [selectedMonth, setSelectedMonth] = useState<string>("ALL");
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState(partyParam);
-  const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS">("PARTY_WISE");
+  const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS" | "DEPOSIT_LEDGER">("PARTY_WISE");
+  const [depositStatusFilter, setDepositStatusFilter] = useState<"ALL" | "HELD" | "REFUNDED" | "FORFEITED_TO_INCOME" | "REVERSED_REFUND">("ALL");
 
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -151,6 +152,95 @@ function AuditReportsContent() {
     }
     return { gross, disc, income, dep, billed, jama, rem };
   }, [filteredParties]);
+
+  const depositLedgerRows = useMemo(() => {
+    if (!data?.partyGroups) return [];
+    const q = searchQuery.toLowerCase().trim();
+    const statusLabelMap: Record<string, string> = {
+      HELD: "બાકી અનામત ચાલુ held pending",
+      REFUNDED: "પરત કરેલ રિફંડ refunded returned",
+      FORFEITED_TO_INCOME: "જપ્ત આવકમાં જમા forfeited income",
+      REVERSED_REFUND: "રિવર્સ રિફંડ reversed",
+    };
+
+    return data.partyGroups.filter((g: any) => {
+      const status = g.depositStatus || "HELD";
+      if (depositStatusFilter !== "ALL" && status !== depositStatusFilter) {
+        return false;
+      }
+      if (!q) return true;
+
+      const depAmt = String(g.depositAmount ?? g.deposit ?? 0);
+      const historyText = Array.isArray(g.depositRecord?.history)
+        ? g.depositRecord.history
+            .map((h: any) =>
+              `${h.action || ""} ${h.amount || ""} ${h.remark || h.notes || ""} ${h.at ? new Date(h.at).toLocaleDateString("en-GB") : ""}`
+            )
+            .join(" ")
+        : "";
+
+      const searchable = [
+        g.customerName,
+        g.customerPhone,
+        g.primaryBookingNumber,
+        g.bookingNumbers,
+        g.facilityNames,
+        g.eventType,
+        g.dateRange?.label,
+        depAmt,
+        status,
+        statusLabelMap[status] || "",
+        g.reverseRemark,
+        historyText,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return searchable.includes(q);
+    });
+  }, [data, searchQuery, depositStatusFilter]);
+
+  const depositLedgerSummary = useMemo(() => {
+    let totalExpected = 0;
+    let totalHeld = 0;
+    let totalRefunded = 0;
+    let totalForfeited = 0;
+    let heldCount = 0;
+    let refundedCount = 0;
+    let forfeitedCount = 0;
+    let reversedCount = 0;
+
+    for (const g of depositLedgerRows) {
+      const dep = Number(g.depositAmount ?? g.deposit ?? 0);
+      const status = g.depositStatus || "HELD";
+      totalExpected += dep;
+      if (status === "REFUNDED") {
+        totalRefunded += Number(g.depositRefundedAmount || dep);
+        refundedCount++;
+      } else if (status === "FORFEITED_TO_INCOME") {
+        totalForfeited += Number(g.depositIncomeRecognized || dep);
+        forfeitedCount++;
+      } else if (status === "REVERSED_REFUND") {
+        totalHeld += dep;
+        reversedCount++;
+      } else {
+        totalHeld += dep;
+        heldCount++;
+      }
+    }
+
+    return {
+      totalExpected,
+      totalHeld,
+      totalRefunded,
+      totalForfeited,
+      heldCount,
+      refundedCount,
+      forfeitedCount,
+      reversedCount,
+    };
+  }, [depositLedgerRows]);
 
   // Recalculated dynamic sums for Single Bookings Table Footer
   const singleTotals = useMemo(() => {
@@ -618,6 +708,19 @@ function AuditReportsContent() {
                 <FileText className="w-3.5 h-3.5 text-slate-600" />
                 <span>સિંગલ-સિંગલ એન્ટ્રી ({filteredBookings.length})</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveLedgerTab("DEPOSIT_LEDGER")}
+                className={`px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                  activeLedgerTab === "DEPOSIT_LEDGER"
+                    ? "bg-amber-50 text-amber-950 shadow-2xs border border-amber-300"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
+                <span>ડિપોઝિટ ખાતાવહી ({depositLedgerRows.length})</span>
+              </button>
             </div>
           </div>
 
@@ -1031,6 +1134,258 @@ function AuditReportsContent() {
                 </tr>
               </tfoot>
             </table>
+          </div>
+        )}
+
+        {/* VIEW 3: DEPOSIT LEDGER (PARTY-WISE DEPOSIT REMAINING, DATES, ACTIONS & HISTORY) */}
+        {activeLedgerTab === "DEPOSIT_LEDGER" && (
+          <div className="space-y-4 p-4">
+            {/* Smart Filter Pills + Summary Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50/70 border border-amber-200 rounded-xl p-3">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                {[
+                  { key: "ALL", label: "બધી ડિપોઝિટ" },
+                  { key: "HELD", label: "અનામત / બાકી (Held)" },
+                  { key: "REFUNDED", label: "પરત કરેલ (Refunded)" },
+                  { key: "FORFEITED_TO_INCOME", label: "આવકમાં જમા (Forfeited)" },
+                  { key: "REVERSED_REFUND", label: "રિવર્સ રિફંડ (Reversed)" },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setDepositStatusFilter(opt.key as any)}
+                    className={`px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                      depositStatusFilter === opt.key
+                        ? "bg-amber-700 text-white border-amber-800 shadow-2xs"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-amber-100/60"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <div className="text-[11px] font-bold text-amber-900">
+                સ્માર્ટ સર્ચ: નામ, ફોન, વાઉચર નં, તારીખ, રકમ કે રિમાર્ક્સથી શોધો
+              </div>
+            </div>
+
+            {/* Summary KPI Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <div className="text-[11px] font-bold text-slate-500">કુલ અપેક્ષિત ડિપોઝિટ</div>
+                <div className="text-lg font-black text-slate-900 font-mono mt-0.5">
+                  ₹{depositLedgerSummary.totalExpected.toLocaleString("en-IN")}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  {depositLedgerRows.length} પાર્ટીઓ
+                </div>
+              </div>
+              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3">
+                <div className="text-[11px] font-bold text-amber-800">હાલ બાકી / અનામત ડિપોઝિટ</div>
+                <div className="text-lg font-black text-amber-950 font-mono mt-0.5">
+                  ₹{depositLedgerSummary.totalHeld.toLocaleString("en-IN")}
+                </div>
+                <div className="text-[10px] text-amber-800 mt-0.5">
+                  {depositLedgerSummary.heldCount + depositLedgerSummary.reversedCount} પાર્ટી પાસે બાકી / હોલ્ડ
+                </div>
+              </div>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                <div className="text-[11px] font-bold text-emerald-800">પાર્ટીને પરત કરેલ (Refunded)</div>
+                <div className="text-lg font-black text-emerald-900 font-mono mt-0.5">
+                  ₹{depositLedgerSummary.totalRefunded.toLocaleString("en-IN")}
+                </div>
+                <div className="text-[10px] text-emerald-700 mt-0.5">
+                  {depositLedgerSummary.refundedCount} પાર્ટીઓને પરત
+                </div>
+              </div>
+              <div className="bg-rose-50 border border-rose-200 rounded-xl p-3">
+                <div className="text-[11px] font-bold text-rose-800">સમાજ આવકમાં જમા (Forfeited)</div>
+                <div className="text-lg font-black text-rose-900 font-mono mt-0.5">
+                  ₹{depositLedgerSummary.totalForfeited.toLocaleString("en-IN")}
+                </div>
+                <div className="text-[10px] text-rose-700 mt-0.5">
+                  {depositLedgerSummary.forfeitedCount} કેસમાં જપ્ત / આવક
+                </div>
+              </div>
+            </div>
+
+            {/* Deposit Ledger Table */}
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-amber-100/70 border-b border-amber-200 text-[11px] font-bold text-slate-800">
+                  <tr>
+                    <th className="p-2.5 border-r border-amber-200 text-center w-10">#</th>
+                    <th className="p-2.5 border-r border-amber-200">પાર્ટી અને વાઉચર નં</th>
+                    <th className="p-2.5 border-r border-amber-200">પ્રસંગ તારીખ અને સુવિધા</th>
+                    <th className="p-2.5 text-right border-r border-amber-200 whitespace-nowrap">કુલ ડિપોઝિટ</th>
+                    <th className="p-2.5 text-right border-r border-amber-200 whitespace-nowrap bg-amber-200/50 text-amber-950 font-black">
+                      બાકી / અનામત
+                    </th>
+                    <th className="p-2.5 text-right border-r border-amber-200 whitespace-nowrap">પરત / આવક જમા</th>
+                    <th className="p-2.5 text-center border-r border-amber-200 whitespace-nowrap">હાલની સ્થિતિ</th>
+                    <th className="p-2.5 border-r border-amber-200 min-w-[260px]">ડિપોઝિટ એક્શન ઇતિહાસ (History)</th>
+                    <th className="p-2.5 text-center whitespace-nowrap no-print">એક્શન</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {depositLedgerRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="p-8 text-center text-slate-500 font-medium">
+                        આ ફિલ્ટર કે સર્ચ મુજબ કોઈ ડિપોઝિટ ખાતાવહી રેકોર્ડ મળેલ નથી.
+                      </td>
+                    </tr>
+                  ) : (
+                    depositLedgerRows.map((g: any, idx: number) => {
+                      const dep = Number(g.depositAmount ?? g.deposit ?? 0);
+                      const status = g.depositStatus || "HELD";
+                      const remainingHeld =
+                        status === "HELD" || status === "REVERSED_REFUND" ? dep : 0;
+                      const settledAmount =
+                        status === "REFUNDED"
+                          ? Number(g.depositRefundedAmount || dep)
+                          : status === "FORFEITED_TO_INCOME"
+                          ? Number(g.depositIncomeRecognized || dep)
+                          : 0;
+                      const historyList: any[] = Array.isArray(g.depositRecord?.history)
+                        ? g.depositRecord.history
+                        : [];
+
+                      const statusBadge =
+                        status === "REFUNDED" ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            ✅ પરત કરેલ (Refunded)
+                          </span>
+                        ) : status === "FORFEITED_TO_INCOME" ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                            🏛️ આવકમાં જમા (Forfeited)
+                          </span>
+                        ) : status === "REVERSED_REFUND" ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 border border-orange-300">
+                            ↩️ રિવર્સ રિફંડ (Held)
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                            🛡️ અનામત ચાલુ (Held)
+                          </span>
+                        );
+
+                      return (
+                        <tr key={g.groupKey || idx} className="hover:bg-amber-50/30 align-top">
+                          <td className="p-2.5 text-center border-r border-slate-100 font-mono text-slate-500">
+                            {idx + 1}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-100">
+                            <div className="font-bold text-slate-900">{g.customerName}</div>
+                            <div className="text-[11px] text-slate-500 font-mono">{g.customerPhone}</div>
+                            <div className="text-[10px] text-blue-700 font-mono mt-0.5">
+                              {g.primaryBookingNumber}
+                              {g.slotsCount > 1 ? ` (+${g.slotsCount - 1})` : ""}
+                            </div>
+                          </td>
+                          <td className="p-2.5 border-r border-slate-100">
+                            <div className="font-semibold text-slate-800">
+                              {g.dateRange?.label || "-"}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5 max-w-[200px] truncate" title={g.facilityNames}>
+                              {g.facilityNames || "-"}
+                            </div>
+                          </td>
+                          <td className="p-2.5 text-right border-r border-slate-100 font-mono font-bold text-slate-800 tabular-nums whitespace-nowrap">
+                            ₹{dep.toLocaleString("en-IN")}
+                          </td>
+                          <td className="p-2.5 text-right border-r border-slate-100 font-mono font-black text-amber-900 bg-amber-50/60 tabular-nums whitespace-nowrap">
+                            ₹{remainingHeld.toLocaleString("en-IN")}
+                          </td>
+                          <td className="p-2.5 text-right border-r border-slate-100 font-mono font-bold tabular-nums whitespace-nowrap">
+                            {status === "REFUNDED" ? (
+                              <span className="text-emerald-700">₹{settledAmount.toLocaleString("en-IN")}</span>
+                            ) : status === "FORFEITED_TO_INCOME" ? (
+                              <span className="text-rose-700">₹{settledAmount.toLocaleString("en-IN")}</span>
+                            ) : (
+                              <span className="text-slate-400">₹0</span>
+                            )}
+                          </td>
+                          <td className="p-2.5 text-center border-r border-slate-100 whitespace-nowrap">
+                            {statusBadge}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-100">
+                            {historyList.length === 0 ? (
+                              <div className="text-[11px] text-slate-400 italic">
+                                હજી કોઈ રિફંડ/ફેરફાર એન્ટ્રી નથી (બુકિંગ સમયથી અનામત)
+                              </div>
+                            ) : (
+                              <div className="space-y-1.5">
+                                {historyList.map((h: any, hIdx: number) => {
+                                  const dt = h.at
+                                    ? new Date(h.at).toLocaleDateString("en-GB", {
+                                        day: "2-digit",
+                                        month: "2-digit",
+                                        year: "numeric",
+                                      })
+                                    : "-";
+                                  const actionTitle =
+                                    h.action === "REFUND"
+                                      ? "ડિપોઝિટ પરત"
+                                      : h.action === "FORFEIT"
+                                      ? "આવકમાં જમા"
+                                      : h.action === "REVERSE"
+                                      ? "રિફંડ રિવર્સ"
+                                      : h.action || "અપડેટ";
+                                  return (
+                                    <div
+                                      key={hIdx}
+                                      className="text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 py-1"
+                                    >
+                                      <div className="flex items-center justify-between gap-2 font-bold text-slate-800">
+                                        <span>{actionTitle}</span>
+                                        <span className="font-mono text-slate-600">{dt}</span>
+                                      </div>
+                                      <div className="flex items-center justify-between gap-2 text-[10px] text-slate-600 mt-0.5">
+                                        <span className="truncate">{h.remark || h.notes || "-"}</span>
+                                        {h.amount !== undefined && h.amount !== null && (
+                                          <span className="font-mono font-bold text-slate-900 shrink-0">
+                                            ₹{Number(h.amount).toLocaleString("en-IN")}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-2.5 text-center whitespace-nowrap no-print">
+                            <Link
+                              href={`/admin/payments?search=${encodeURIComponent(g.customerName || "")}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shadow-2xs"
+                            >
+                              મેનેજ કરો
+                            </Link>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+                <tfoot className="bg-amber-100/80 font-bold border-t-2 border-amber-300 text-slate-900">
+                  <tr>
+                    <td colSpan={3} className="p-2.5 text-right border-r border-amber-200 font-black">
+                      કુલ ડિપોઝિટ સરવાળો ({depositLedgerRows.length} પાર્ટીઓ):
+                    </td>
+                    <td className="p-2.5 text-right font-mono font-black border-r border-amber-200 tabular-nums whitespace-nowrap">
+                      ₹{depositLedgerSummary.totalExpected.toLocaleString("en-IN")}
+                    </td>
+                    <td className="p-2.5 text-right font-mono font-black text-amber-950 bg-amber-200/70 border-r border-amber-200 tabular-nums whitespace-nowrap">
+                      ₹{depositLedgerSummary.totalHeld.toLocaleString("en-IN")}
+                    </td>
+                    <td className="p-2.5 text-right font-mono font-black border-r border-amber-200 tabular-nums whitespace-nowrap">
+                      ₹{(depositLedgerSummary.totalRefunded + depositLedgerSummary.totalForfeited).toLocaleString("en-IN")}
+                    </td>
+                    <td colSpan={3}></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </div>
         )}
       </div>

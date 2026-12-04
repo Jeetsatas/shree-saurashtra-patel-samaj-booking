@@ -328,14 +328,9 @@ export async function POST(req: NextRequest) {
               ? Number(servicesAmount) || 0
               : 0;
 
-        const hasMajorFac = items.some((itItem: any) => {
-          const f = facMap.get(itItem.facilityId);
-          const c = f?.code || "";
-          return c === "PLOT-OUTSIDE" || c === "HALL-GROUND-FLOOR" || c === "HALL-MULTIPURPOSE" || c.startsWith("DORM");
-        });
         const eventDeposit = depositAmount !== undefined && depositAmount !== null && !isNaN(Number(depositAmount))
           ? Number(depositAmount)
-          : (hasMajorFac ? 25000 : (fac.cautionDeposit || 0));
+          : (fac.cautionDeposit || 0);
         const itemDeposit = isFirstItem ? eventDeposit : 0;
         const itemTotal = Math.max(0, itemBaseRent - itemDiscAmt) + itemServCost;
 
@@ -960,8 +955,11 @@ export async function PUT(req: NextRequest) {
         sumDisc += Number(tb.discountAmount ?? 0);
         if (tb.facility) facsList.push(tb.facility);
       }
-      const explicitDep = targetBookings.reduce((max, tb) => Math.max(max, Number(tb.depositAmount || 0)), 0);
-      const eventDeposit = explicitDep > 0 ? explicitDep : calculateEventDeposit(facsList);
+      const hasExplicitDep = targetBookings.some(
+        (tb) => tb.depositAmount !== undefined && tb.depositAmount !== null && !isNaN(Number(tb.depositAmount))
+      );
+      const explicitDep = targetBookings.reduce((max, tb) => Math.max(max, Number(tb.depositAmount ?? 0)), 0);
+      const eventDeposit = hasExplicitDep ? explicitDep : calculateEventDeposit(facsList);
       const partyNet = Math.max(0, sumBase - sumDisc) + eventDeposit;
 
       // Automated status evaluation:

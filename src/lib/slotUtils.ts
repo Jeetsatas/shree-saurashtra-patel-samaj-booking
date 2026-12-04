@@ -970,12 +970,7 @@ export function getBookingCleaningStatus(b: any): {
 export function calculateEventDeposit(
   facilitiesList: Array<{ code?: string | null; cautionDeposit?: number | null }>
 ): number {
-  const hasMajorFacility = facilitiesList.some((f) => {
-    const c = f?.code || "";
-    return c === "PLOT-OUTSIDE" || c === "HALL-GROUND-FLOOR" || c === "HALL-MULTIPURPOSE" || c.startsWith("DORM");
-  });
-  if (hasMajorFacility) return 25000;
-  return Math.max(0, ...facilitiesList.map((f) => f?.cautionDeposit || 0));
+  return Math.max(0, ...facilitiesList.map((f) => Number(f?.cautionDeposit || 0)));
 }
 
 export interface PartyBookingGroup {
@@ -1202,9 +1197,12 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
     g.discountAmount = sumDiscounts;
     g.totalWithDiscount = Math.max(0, g.total - g.discountAmount);
 
-    // Calculate caution deposit (Use explicit booking deposit if set by trustee)
-    const explicitDep = g.bookings.reduce((max, b) => Math.max(max, Number(b.depositAmount || 0)), 0);
-    g.deposit = explicitDep > 0 ? explicitDep : calculateEventDeposit(facilitiesList);
+    // Calculate caution deposit (Use explicit booking deposit if set by trustee, including 0)
+    const hasExplicitDep = g.bookings.some(
+      (b) => b.depositAmount !== undefined && b.depositAmount !== null && !isNaN(Number(b.depositAmount))
+    );
+    const explicitDep = g.bookings.reduce((max, b) => Math.max(max, Number(b.depositAmount ?? 0)), 0);
+    g.deposit = hasExplicitDep ? explicitDep : calculateEventDeposit(facilitiesList);
 
     // Look for deposit record in notes across party bookings
     let foundDepRecord: DepositRecord | null = null;
