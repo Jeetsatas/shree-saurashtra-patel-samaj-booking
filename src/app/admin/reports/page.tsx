@@ -624,7 +624,7 @@ function AuditReportsContent() {
       </div>
 
       {/* Analytics Visual Charts Section (2 Columns) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 no-print">
         {/* Left: Monthly Trend Histogram */}
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
           <div>
