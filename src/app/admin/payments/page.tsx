@@ -42,7 +42,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { fetchAdminJson, getAdminCachedData, notifyBookingsUpdated } from "@/lib/admin-client-cache";
+import useSWR from "swr";
+import { fetchAdminJson, getAdminCachedData, notifyBookingsUpdated, swrAdminFetcher } from "@/lib/admin-client-cache";
 import {
   isFullDaySlot,
   formatSlotLabel,
@@ -251,6 +252,30 @@ function AdminPaymentStatusContent() {
       document.removeEventListener("visibilitychange", refreshWhileVisible);
     };
   }, []);
+
+  const { data: swrBookingsData } = useSWR<any>("/api/bookings", swrAdminFetcher, {
+    fallbackData: getAdminCachedData<any>("/api/bookings"),
+    revalidateOnFocus: true,
+    keepPreviousData: true,
+  });
+  const { data: swrFacilitiesData } = useSWR<any>("/api/facilities", swrAdminFetcher, {
+    fallbackData: getAdminCachedData<any>("/api/facilities"),
+    revalidateOnFocus: false,
+    keepPreviousData: true,
+  });
+
+  useEffect(() => {
+    if (swrBookingsData?.bookings) {
+      setBookings(swrBookingsData.bookings);
+      setLoading(false);
+    }
+  }, [swrBookingsData]);
+
+  useEffect(() => {
+    if (swrFacilitiesData?.facilities) {
+      setFacilities(swrFacilitiesData.facilities);
+    }
+  }, [swrFacilitiesData]);
 
   const fetchInitialData = async () => {
     try {

@@ -114,8 +114,10 @@ model Booking {
   updatedAt              DateTime      @updatedAt
 
   @@index([facilityId, startDate, endDate])
+  @@index([facilityId, startDate])
   @@index([startDate, endDate])
   @@index([status, startDate])
+  @@index([status, startDate, endDate])
   @@index([createdAt])
 }
 

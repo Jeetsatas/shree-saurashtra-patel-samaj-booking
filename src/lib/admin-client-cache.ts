@@ -1,27 +1,84 @@
+import { mutate } from "swr";
+
 interface CacheEntry<T> {
   data: T;
   timestamp: number;
 }
 
+const SESSION_CACHE_KEY = "ps_admin_cache_v1";
 const adminClientCache = new Map<string, CacheEntry<unknown>>();
 const inFlightRequests = new Map<string, Promise<any>>();
+let sessionHydrated = false;
+
+function hydrateFromSession() {
+  if (sessionHydrated || typeof window === "undefined") return;
+  sessionHydrated = true;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, CacheEntry<unknown>>;
+    if (parsed && typeof parsed === "object") {
+      for (const [k, v] of Object.entries(parsed)) {
+        if (v && typeof v === "object" && "data" in v && "timestamp" in v) {
+          adminClientCache.set(k, v);
+        }
+      }
+    }
+  } catch {
+    // Ignore corrupt or unavailable sessionStorage
+  }
+}
+
+function persistToSession() {
+  if (typeof window === "undefined") return;
+  try {
+    const obj: Record<string, CacheEntry<unknown>> = {};
+    adminClientCache.forEach((v, k) => {
+      obj[k] = v;
+    });
+    window.sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(obj));
+  } catch {
+    // Ignore storage quota issues in strict private modes
+  }
+}
 
 // Default cache TTL for static metadata (facilities, discounts, services): 60 seconds
 const STATIC_TTL_MS = 60 * 1000;
 
 export function getAdminCachedData<T>(key: string): T | undefined {
   if (typeof window === "undefined") return undefined;
+  hydrateFromSession();
   const entry = adminClientCache.get(key);
   return entry ? (entry.data as T) : undefined;
 }
 
 export function setAdminCachedData<T>(key: string, value: T): void {
+  hydrateFromSession();
   adminClientCache.set(key, { data: value, timestamp: Date.now() });
+  persistToSession();
 }
 
 export function clearAdminClientCache(): void {
   adminClientCache.clear();
   inFlightRequests.clear();
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.removeItem(SESSION_CACHE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    try {
+      mutate((key) => typeof key === "string" && key.startsWith("/api/"), undefined, {
+        revalidate: true,
+      });
+    } catch {
+      // Ignore if SWR cache not mounted yet
+    }
+  }
+}
+
+export function swrAdminFetcher<T = any>(url: string): Promise<T> {
+  return fetchAdminJson<T>(url, { forceRefresh: true });
 }
 
 /**

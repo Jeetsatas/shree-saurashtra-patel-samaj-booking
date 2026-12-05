@@ -4,7 +4,8 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { clearAdminClientCache, getAdminCachedData, setAdminCachedData } from "@/lib/admin-client-cache";
+import { SWRConfig } from "swr";
+import { clearAdminClientCache, getAdminCachedData, setAdminCachedData, swrAdminFetcher } from "@/lib/admin-client-cache";
 import {
   LayoutDashboard,
   Calendar,
@@ -619,7 +620,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* Admin Body Content with safe-padding for mobile bottom navigation */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-5 lg:p-8 pb-24 lg:pb-8">
-        {children}
+        <SWRConfig
+          value={{
+            fetcher: swrAdminFetcher,
+            revalidateOnFocus: true,
+            revalidateOnReconnect: true,
+            dedupingInterval: 5000,
+            keepPreviousData: true,
+          }}
+        >
+          {children}
+        </SWRConfig>
       </main>
 
       {/* Native-Style Mobile Bottom Navigation Bar (Phone & iPod & Tablet) */}

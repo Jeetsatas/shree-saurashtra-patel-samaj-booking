@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { fetchAdminJson, getAdminCachedData, clearAdminClientCache, notifyBookingsUpdated } from "@/lib/admin-client-cache";
+import useSWR from "swr";
+import { fetchAdminJson, getAdminCachedData, clearAdminClientCache, notifyBookingsUpdated, swrAdminFetcher } from "@/lib/admin-client-cache";
 import {
   doSlotsOverlap,
   parseSlotTimeRange,
@@ -95,11 +96,45 @@ function BookingsManagementContent() {
   const [authLoading, setAuthLoading] = useState<boolean>(() => {
     return !getAdminCachedData<any>("/api/auth/me")?.user;
   });
-  const [bookings, setBookings] = useState<any[]>([]);
-  const [facilities, setFacilities] = useState<any[]>([]);
-  const [discounts, setDiscounts] = useState<any[]>([]);
-  const [services, setServices] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [bookings, setBookings] = useState<any[]>(() => {
+    return getAdminCachedData<any>("/api/bookings")?.bookings || [];
+  });
+  const [facilities, setFacilities] = useState<any[]>(() => {
+    return getAdminCachedData<any>("/api/facilities")?.facilities || [];
+  });
+  const [discounts, setDiscounts] = useState<any[]>(() => {
+    return getAdminCachedData<any>("/api/discounts")?.discounts || [];
+  });
+  const [services, setServices] = useState<any[]>(() => {
+    return getAdminCachedData<any>("/api/services")?.services || [];
+  });
+  const [loading, setLoading] = useState<boolean>(() => {
+    return !getAdminCachedData<any>("/api/bookings")?.bookings;
+  });
+
+  const { data: swrBookingsData } = useSWR<any>("/api/bookings", swrAdminFetcher, {
+    fallbackData: getAdminCachedData<any>("/api/bookings"),
+    revalidateOnFocus: true,
+    keepPreviousData: true,
+  });
+  const { data: swrFacilitiesData } = useSWR<any>("/api/facilities", swrAdminFetcher, {
+    fallbackData: getAdminCachedData<any>("/api/facilities"),
+    revalidateOnFocus: false,
+    keepPreviousData: true,
+  });
+
+  useEffect(() => {
+    if (swrBookingsData?.bookings) {
+      setBookings(swrBookingsData.bookings);
+      setLoading(false);
+    }
+  }, [swrBookingsData]);
+
+  useEffect(() => {
+    if (swrFacilitiesData?.facilities) {
+      setFacilities(swrFacilitiesData.facilities);
+    }
+  }, [swrFacilitiesData]);
 
   // Filters & Search
   const [searchTerm, setSearchTerm] = useState("");

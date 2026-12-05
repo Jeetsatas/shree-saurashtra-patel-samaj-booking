@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import useSWR from "swr";
+import { getAdminCachedData, swrAdminFetcher } from "@/lib/admin-client-cache";
 import {
   FileSpreadsheet,
   Download,
@@ -42,36 +44,34 @@ function AuditReportsContent() {
   const [arrangerToDate, setArrangerToDate] = useState<string>("");
   const [depositStatusFilter, setDepositStatusFilter] = useState<"ALL" | "HELD" | "REFUNDED" | "FORFEITED_TO_INCOME" | "REVERSED_REFUND">("ALL");
 
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchAuditData = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const params = new URLSearchParams({
-        year: selectedYear,
-        month: selectedMonth,
-        status: selectedStatus,
-        format: "json",
-      });
-      const res = await fetch(`/api/reports/audit?${params.toString()}`);
-      if (!res.ok) {
-        throw new Error("Failed to load audit data");
-      }
-      const json = await res.json();
-      setData(json);
-    } catch (err: any) {
-      setError(err?.message || "Failed to load audit reports");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchAuditData();
+  const auditUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      year: selectedYear,
+      month: selectedMonth,
+      status: selectedStatus,
+      format: "json",
+    });
+    return `/api/reports/audit?${params.toString()}`;
   }, [selectedYear, selectedMonth, selectedStatus]);
+
+  const {
+    data: swrData,
+    error: swrError,
+    isLoading,
+    mutate: mutateAudit,
+  } = useSWR<any>(auditUrl, swrAdminFetcher, {
+    fallbackData: getAdminCachedData<any>(auditUrl),
+    keepPreviousData: true,
+    revalidateOnFocus: true,
+  });
+
+  const data = swrData ?? null;
+  const loading = !data && isLoading;
+  const error = swrError ? swrError?.message || "Failed to load audit reports" : null;
+
+  const fetchAuditData = () => {
+    mutateAudit();
+  };
 
   useEffect(() => {
     if (partyParam) {
