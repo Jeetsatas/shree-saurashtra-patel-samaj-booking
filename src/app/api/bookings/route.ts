@@ -518,6 +518,7 @@ export async function POST(req: NextRequest) {
         slot: true,
         startDate: true,
         endDate: true,
+        customerName: true,
         facility: { select: { name: true, code: true, resourceGroup: true } },
       },
     });
@@ -533,7 +534,7 @@ export async function POST(req: NextRequest) {
     if (conflictingBooking) {
       return NextResponse.json(
         {
-          error: `Physical resource conflict: ${conflictingBooking.facility?.name || "This physical facility"} is already booked for date and slot (${conflictingBooking.slot}).`,
+          error: `સમય અથવા તારીખ ટકરાવ (Time / Date Takrav): ${conflictingBooking.facility?.name || "આ સુવિધા"} આ તારીખ અને સમયે (${conflictingBooking.slot}) પહેલેથી બુક થયેલ છે${conflictingBooking.customerName ? ` (${conflictingBooking.customerName})` : ""}.`,
           conflicts: activeConflicts,
         },
         { status: 409 }

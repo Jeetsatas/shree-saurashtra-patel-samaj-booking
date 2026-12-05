@@ -143,6 +143,18 @@ function BookingsManagementContent() {
   const [customDeposit, setCustomDeposit] = useState<number | null>(null);
   const [customServicesAmount, setCustomServicesAmount] = useState<number | null>(null);
 
+  // Supplementary Booking (Temp / Free-Slot Manual Entry) States
+  const [newBookingMode, setNewBookingMode] = useState<"REGULAR" | "SUPPLEMENTARY">("REGULAR");
+  const [suppName, setSuppName] = useState<string>("");
+  const [suppPhone, setSuppPhone] = useState<string>("");
+  const [suppFacilityId, setSuppFacilityId] = useState<string>("");
+  const [suppDate, setSuppDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
+  const [suppStartTime, setSuppStartTime] = useState<string>("10:00");
+  const [suppEndTime, setSuppEndTime] = useState<string>("14:00");
+  const [suppAmount, setSuppAmount] = useState<string>("");
+  const [suppNotes, setSuppNotes] = useState<string>("");
+  const [suppSubmitting, setSuppSubmitting] = useState<boolean>(false);
+
   // Multi-Facility, Multi-Date, Multi-Timing Checkbox States
   const defaultTodayDateStr = new Date().toISOString().split("T")[0];
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
@@ -409,6 +421,16 @@ function BookingsManagementContent() {
 
   const closeCreateModal = () => {
     setShowCreateModal(false);
+    setNewBookingMode("REGULAR");
+    setSuppName("");
+    setSuppPhone("");
+    setSuppFacilityId("");
+    setSuppDate(new Date().toISOString().split("T")[0]);
+    setSuppStartTime("10:00");
+    setSuppEndTime("14:00");
+    setSuppAmount("");
+    setSuppNotes("");
+    setSuppSubmitting(false);
     setAddingToParty(null);
     setDateCopySuccess(false);
     setCustomDeposit(null);
@@ -437,6 +459,7 @@ function BookingsManagementContent() {
   const openAddFacilityToParty = (party: PartyBookingGroup) => {
     if (!isSuperAdmin) return;
     setCreateError("");
+    setNewBookingMode("REGULAR");
     setAddingToParty(party);
     setShowCreateModal(true);
     setDateCopySuccess(false);
@@ -1450,6 +1473,145 @@ function BookingsManagementContent() {
   const conflictingItemsCount = useMemo(() => {
     return bookingItems.filter((it) => it.conflict.isConflict).length;
   }, [bookingItems]);
+
+  const formatTime24To12 = (t24: string) => {
+    const [hhStr, mmStr] = (t24 || "09:00").split(":");
+    let hh = parseInt(hhStr || "9", 10);
+    const mm = mmStr || "00";
+    const ampm = hh >= 12 ? "PM" : "AM";
+    hh = hh % 12;
+    if (hh === 0) hh = 12;
+    return `${String(hh).padStart(2, "0")}:${mm} ${ampm}`;
+  };
+
+  const suppSlotLabel = useMemo(() => {
+    if (!suppStartTime || !suppEndTime) return "";
+    return `${formatTime24To12(suppStartTime)} - ${formatTime24To12(suppEndTime)}`;
+  }, [suppStartTime, suppEndTime]);
+
+  const suppTimeInvalid = useMemo(() => {
+    if (!suppStartTime || !suppEndTime) return true;
+    return suppStartTime >= suppEndTime;
+  }, [suppStartTime, suppEndTime]);
+
+  const suppSelectedFacility = useMemo(() => {
+    return facilities.find((f) => f.id === suppFacilityId) || null;
+  }, [facilities, suppFacilityId]);
+
+  // All active bookings on the selected date for the selected facility (or shared resource group)
+  const suppDateBookings = useMemo(() => {
+    if (!suppFacilityId || !suppDate || !suppSelectedFacility) return [];
+    const targetGroup = suppSelectedFacility.resourceGroup || suppSelectedFacility.code;
+    return bookings.filter((b) => {
+      if (b.status !== "CONFIRMED" && b.status !== "BLOCKED_BY_TRUST") return false;
+      const bFacGroup = b.facility?.resourceGroup || b.facility?.code || b.resourceGroup;
+      const sameResource =
+        b.facilityId === suppFacilityId || (targetGroup && bFacGroup === targetGroup);
+      if (!sameResource) return false;
+      const bDateStr = new Date(b.startDate).toISOString().split("T")[0];
+      // Include same day or previous day whole-day bookings that end next day morning
+      const prevDate = new Date(suppDate + "T00:00:00");
+      prevDate.setDate(prevDate.getDate() - 1);
+      const prevDateStr = prevDate.toISOString().split("T")[0];
+      return bDateStr === suppDate || bDateStr === prevDateStr;
+    });
+  }, [bookings, suppFacilityId, suppDate, suppSelectedFacility]);
+
+  const suppConflict = useMemo(() => {
+    if (!suppFacilityId || !suppDate || !suppSlotLabel || suppTimeInvalid) return null;
+    const candidate = { startDate: suppDate, slot: suppSlotLabel };
+    const matched = suppDateBookings.find((b) =>
+      doBookingsConflict({ startDate: b.startDate, slot: b.slot }, candidate)
+    );
+    return matched || null;
+  }, [suppFacilityId, suppDate, suppSlotLabel, suppTimeInvalid, suppDateBookings]);
+
+  const handleCreateSupplementaryBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSuperAdmin) {
+      alert("Only the Super Admin is authorized to create bookings.");
+      return;
+    }
+    setCreateError("");
+
+    if (!suppName.trim()) {
+      setCreateError("કૃપા કરીને અરજદારનું નામ (Name) દાખલ કરો.");
+      return;
+    }
+    if (!suppFacilityId) {
+      setCreateError("કૃપા કરીને સુવિધા (Facility) પસંદ કરો.");
+      return;
+    }
+    if (!suppDate) {
+      setCreateError("કૃપા કરીને તારીખ (Date) પસંદ કરો.");
+      return;
+    }
+    if (suppTimeInvalid || !suppSlotLabel) {
+      setCreateError("કૃપા કરીને માન્ય શરૂઆત અને અંતિમ સમય પસંદ કરો (End time must be after start time).");
+      return;
+    }
+    if (suppConflict) {
+      setCreateError(
+        `સમય અથવા તારીખ ટકરાવ (Samay / Date Takrav): ${suppSelectedFacility?.name || "આ સુવિધા"} માટે ${suppDate} (${suppConflict.slot}) પહેલેથી બુક થયેલ છે (${suppConflict.customerName}).`
+      );
+      return;
+    }
+    if (suppAmount === "" || isNaN(Number(suppAmount)) || Number(suppAmount) < 0) {
+      setCreateError("કૃપા કરીને માન્ય રકમ (Amount) દાખલ કરો.");
+      return;
+    }
+
+    setSuppSubmitting(true);
+    try {
+      const amt = Number(suppAmount) || 0;
+      const notePrefix = "[સપ્લીમેન્ટરી બુકિંગ / Supplementary]";
+      const finalNotes = suppNotes.trim() ? `${notePrefix} ${suppNotes.trim()}` : notePrefix;
+
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          facilityId: suppFacilityId,
+          customerName: suppName.trim(),
+          customerPhone: suppPhone.trim() || "0000000000",
+          eventType: "Supplementary / Temp Booking",
+          startDate: suppDate,
+          endDate: suppDate,
+          slot: suppSlotLabel,
+          facilityAmount: amt,
+          totalAmount: amt,
+          depositAmount: 0,
+          servicesAmount: 0,
+          paymentStatus: "PENDING",
+          paymentMethod: "CASH_AT_OFFICE",
+          notes: finalNotes,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "સપ્લીમેન્ટરી બુકિંગ સેવ કરવામાં ભૂલ આવી.");
+      }
+
+      if (data.booking) {
+        const fac = facilities.find((f) => f.id === data.booking.facilityId);
+        const enriched = {
+          ...data.booking,
+          resourceGroup: fac?.resourceGroup || data.booking.facility?.resourceGroup || "",
+        };
+        setBookings((prev) => [enriched, ...prev]);
+      }
+
+      closeCreateModal();
+      clearAdminClientCache();
+      refreshBookings();
+      notifyBookingsUpdated();
+    } catch (err: any) {
+      setCreateError(err.message || "સપ્લીમેન્ટરી બુકિંગ સેવ કરવામાં ભૂલ આવી.");
+    } finally {
+      setSuppSubmitting(false);
+    }
+  };
 
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -4932,6 +5094,40 @@ function BookingsManagementContent() {
               </button>
             </div>
 
+            {/* Mode Switcher Tabs: Regular Booking vs Supplementary Booking */}
+            {!addingToParty && (
+              <div className="bg-slate-100 px-4 sm:px-6 py-2.5 border-b border-slate-200 flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewBookingMode("REGULAR");
+                    setCreateError("");
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-1.5 ${
+                    newBookingMode === "REGULAR"
+                      ? "bg-red-800 text-white shadow-sm"
+                      : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  <span>📋 નિયમિત બુકિંગ (Regular Booking)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewBookingMode("SUPPLEMENTARY");
+                    setCreateError("");
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-1.5 ${
+                    newBookingMode === "SUPPLEMENTARY"
+                      ? "bg-amber-600 text-white shadow-sm"
+                      : "bg-white text-slate-700 border border-slate-200 hover:bg-amber-50 hover:text-amber-900"
+                  }`}
+                >
+                  <span>⚡ સપ્લીમેન્ટરી બુકિંગ (Supplementary Booking)</span>
+                </button>
+              </div>
+            )}
+
             {createError && (
               <div className="m-3 sm:mx-6 sm:mt-4 p-3.5 bg-red-50 border border-red-300 rounded-xl text-xs text-red-700 font-bold flex items-center gap-2 shrink-0">
                 <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
@@ -4939,6 +5135,241 @@ function BookingsManagementContent() {
               </div>
             )}
 
+            {newBookingMode === "SUPPLEMENTARY" && !addingToParty ? (
+              <form onSubmit={handleCreateSupplementaryBooking} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+                  <div className="max-w-3xl mx-auto space-y-5">
+                    <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 text-xs text-amber-950 font-semibold flex items-start gap-2.5">
+                      <span className="text-base">⚡</span>
+                      <div>
+                        <div className="font-black text-sm text-amber-900">
+                          સપ્લીમેન્ટરી / ટેમ્પરરી બુકિંગ (Supplementary Booking)
+                        </div>
+                        <p className="text-[11px] text-amber-800 mt-0.5">
+                          જ્યારે કોઈ સુવિધા થોડા કલાકો માટે ખાલી હોય અને ટૂંકા સમય માટે આપવાની હોય ત્યારે આ મેન્યુઅલ એન્ટ્રી વાપરો. સિસ્ટમ આપમેળે કેલેન્ડર અને સમય તપાસીને ટકરાવ (Takrav) બતાવશે.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                      {/* 1. Name */}
+                      <div>
+                        <label className="text-xs font-black text-slate-800 block mb-1.5">
+                          ૧. નામ (Name) *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={suppName}
+                          onChange={(e) => setSuppName(e.target.value)}
+                          placeholder="પાર્ટી / વ્યક્તિનું નામ લખો"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+
+                      {/* Optional Phone */}
+                      <div>
+                        <label className="text-xs font-black text-slate-800 block mb-1.5">
+                          મોબાઈલ નંબર (Phone - Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={suppPhone}
+                          onChange={(e) => setSuppPhone(e.target.value)}
+                          placeholder="દા.ત. 9825012345 (વૈકલ્પિક)"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+
+                      {/* 2. Facility */}
+                      <div>
+                        <label className="text-xs font-black text-slate-800 block mb-1.5">
+                          ૨. સુવિધા (Facility) *
+                        </label>
+                        <select
+                          required
+                          value={suppFacilityId}
+                          onChange={(e) => setSuppFacilityId(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        >
+                          <option value="">-- સુવિધા પસંદ કરો --</option>
+                          {facilities.map((fac) => (
+                            <option key={fac.id} value={fac.id}>
+                              {fac.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* 3. Amount */}
+                      <div>
+                        <label className="text-xs font-black text-slate-800 block mb-1.5">
+                          ૩. રકમ ₹ (Amount - Manual) *
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          required
+                          value={suppAmount}
+                          onChange={(e) => setSuppAmount(e.target.value)}
+                          placeholder="દા.ત. 5000"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-black font-mono text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+
+                      {/* 4. Date */}
+                      <div>
+                        <label className="text-xs font-black text-slate-800 block mb-1.5">
+                          ૪. તારીખ (Date) *
+                        </label>
+                        <input
+                          type="date"
+                          required
+                          value={suppDate}
+                          onChange={(e) => setSuppDate(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+
+                      {/* 5. Time Range */}
+                      <div>
+                        <label className="text-xs font-black text-slate-800 block mb-1.5">
+                          ૫. સમય (Start Time - End Time) *
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <span className="text-[10px] text-slate-500 font-bold block mb-0.5">શરૂઆત (From)</span>
+                            <input
+                              type="time"
+                              required
+                              value={suppStartTime}
+                              onChange={(e) => setSuppStartTime(e.target.value)}
+                              className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-slate-500 font-bold block mb-0.5">અંત (To)</span>
+                            <input
+                              type="time"
+                              required
+                              value={suppEndTime}
+                              onChange={(e) => setSuppEndTime(e.target.value)}
+                              className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                          </div>
+                        </div>
+                        {suppSlotLabel && !suppTimeInvalid && (
+                          <div className="text-[11px] font-bold text-amber-800 mt-1">
+                            પસંદ કરેલ સમય: <span className="font-mono">{suppSlotLabel}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Notes */}
+                      <div className="sm:col-span-2">
+                        <label className="text-xs font-black text-slate-800 block mb-1.5">
+                          નોંધ (Notes - Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={suppNotes}
+                          onChange={(e) => setSuppNotes(e.target.value)}
+                          placeholder="વધારાની વિગત (વૈકલ્પિક)"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Real-time Calendar & Time Conflict Checker */}
+                    {suppFacilityId && suppDate && (
+                      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <span className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+                            <Calendar className="w-4 h-4 text-amber-700" />
+                            <span>કેલેન્ડર તારીખ અને સમય તપાસ ({suppSelectedFacility?.name} • {suppDate})</span>
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-500">
+                            આ તારીખના કુલ બુકિંગ્સ: {suppDateBookings.length}
+                          </span>
+                        </div>
+
+                        {suppTimeInvalid ? (
+                          <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs font-bold text-rose-800 flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                            <span>અંતિમ સમય (To) શરૂઆતના સમય (From) કરતાં વધુ હોવો જોઈએ.</span>
+                          </div>
+                        ) : suppConflict ? (
+                          <div className="p-3.5 rounded-xl bg-red-50 border-2 border-red-400 text-xs font-bold text-red-900 flex items-start gap-2.5">
+                            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                            <div>
+                              <div className="font-black text-red-800">
+                                ⚠️ સમય અથવા તારીખ ટકરાવ (Samay / Date Takrav)!
+                              </div>
+                              <div className="text-[11px] text-red-700 mt-0.5">
+                                {suppSelectedFacility?.name} સુવિધા {new Date(suppConflict.startDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })} ના રોજ{" "}
+                                <span className="font-mono font-black underline">{suppConflict.slot}</span> સમયે પહેલેથી બુક થયેલ છે ({suppConflict.customerName}). કૃપા કરીને બીજો ખાલી સમય કે તારીખ પસંદ કરો.
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs font-bold text-emerald-900 flex items-center gap-2">
+                            <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>
+                              ✅ આ તારીખ અને સમયે ({suppSlotLabel}) સુવિધા ખાલી છે — બુકિંગ કરી શકાય છે!
+                            </span>
+                          </div>
+                        )}
+
+                        {suppDateBookings.length > 0 && (
+                          <div className="space-y-1.5 pt-1">
+                            <div className="text-[11px] font-bold text-slate-600">
+                              આ તારીખની આસપાસના હાલના બુકિંગ્સ:
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {suppDateBookings.map((b) => (
+                                <div
+                                  key={b.id}
+                                  className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-[11px] flex items-center justify-between gap-2"
+                                >
+                                  <div>
+                                    <div className="font-bold text-slate-800">{b.customerName}</div>
+                                    <div className="text-[10px] text-slate-500 font-mono">
+                                      {new Date(b.startDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })} • {b.slot}
+                                    </div>
+                                  </div>
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                                    {b.facility?.name}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Supplementary Footer */}
+                <div className="p-4 sm:px-6 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={closeCreateModal}
+                    className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition cursor-pointer"
+                  >
+                    રદ કરો (Cancel)
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={suppSubmitting || !!suppConflict || suppTimeInvalid || !suppFacilityId || !suppName.trim()}
+                    className="px-5 py-2.5 rounded-xl text-xs font-black text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition cursor-pointer flex items-center gap-2"
+                  >
+                    {suppSubmitting ? "સેવ થઈ રહ્યું છે..." : "⚡ સપ્લીમેન્ટરી બુકિંગ સેવ કરો"}
+                  </button>
+                </div>
+              </form>
+            ) : (
             <form onSubmit={handleCreateBooking} className="flex-1 flex flex-col min-h-0 overflow-hidden">
               {/* Scrollable 2-Column Body */}
               <div className="flex-1 overflow-y-auto p-4 sm:p-6">
@@ -6853,6 +7284,7 @@ function BookingsManagementContent() {
                 </div>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}
