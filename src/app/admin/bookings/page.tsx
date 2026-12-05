@@ -148,6 +148,7 @@ function BookingsManagementContent() {
   const [suppName, setSuppName] = useState<string>("");
   const [suppPhone, setSuppPhone] = useState<string>("");
   const [suppFacilityId, setSuppFacilityId] = useState<string>("");
+  const [suppCustomFacility, setSuppCustomFacility] = useState<string>("");
   const [suppDate, setSuppDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
   const [suppStartTime, setSuppStartTime] = useState<string>("10:00");
   const [suppEndTime, setSuppEndTime] = useState<string>("14:00");
@@ -425,6 +426,7 @@ function BookingsManagementContent() {
     setSuppName("");
     setSuppPhone("");
     setSuppFacilityId("");
+    setSuppCustomFacility("");
     setSuppDate(new Date().toISOString().split("T")[0]);
     setSuppStartTime("10:00");
     setSuppEndTime("14:00");
@@ -1495,15 +1497,17 @@ function BookingsManagementContent() {
   }, [suppStartTime, suppEndTime]);
 
   const suppSelectedFacility = useMemo(() => {
+    if (suppFacilityId === "CUSTOM") return null;
     return facilities.find((f) => f.id === suppFacilityId) || null;
   }, [facilities, suppFacilityId]);
 
   // All active bookings on the selected date for the selected facility (or shared resource group)
   const suppDateBookings = useMemo(() => {
-    if (!suppFacilityId || !suppDate || !suppSelectedFacility) return [];
+    if (!suppFacilityId || suppFacilityId === "CUSTOM" || !suppDate || !suppSelectedFacility) return [];
     const targetGroup = suppSelectedFacility.resourceGroup || suppSelectedFacility.code;
     return bookings.filter((b) => {
       if (b.status !== "CONFIRMED" && b.status !== "BLOCKED_BY_TRUST") return false;
+      if (String(b.notes || "").includes("[Custom Facility:")) return false;
       const bFacGroup = b.facility?.resourceGroup || b.facility?.code || b.resourceGroup;
       const sameResource =
         b.facilityId === suppFacilityId || (targetGroup && bFacGroup === targetGroup);
@@ -1542,6 +1546,11 @@ function BookingsManagementContent() {
       setCreateError("કૃપા કરીને સુવિધા (Facility) પસંદ કરો.");
       return;
     }
+    const isCustomFac = suppFacilityId === "CUSTOM";
+    if (isCustomFac && !suppCustomFacility.trim()) {
+      setCreateError("કૃપા કરીને કસ્ટમ સુવિધાનું નામ લખો (Please enter custom facility name).");
+      return;
+    }
     if (!suppDate) {
       setCreateError("કૃપા કરીને તારીખ (Date) પસંદ કરો.");
       return;
@@ -1550,7 +1559,7 @@ function BookingsManagementContent() {
       setCreateError("કૃપા કરીને માન્ય શરૂઆત અને અંતિમ સમય પસંદ કરો (End time must be after start time).");
       return;
     }
-    if (suppConflict) {
+    if (!isCustomFac && suppConflict) {
       setCreateError(
         `સમય અથવા તારીખ ટકરાવ (Samay / Date Takrav): ${suppSelectedFacility?.name || "આ સુવિધા"} માટે ${suppDate} (${suppConflict.slot}) પહેલેથી બુક થયેલ છે (${suppConflict.customerName}).`
       );
@@ -1561,17 +1570,27 @@ function BookingsManagementContent() {
       return;
     }
 
+    const resolvedFacilityId = isCustomFac ? facilities[0]?.id || "" : suppFacilityId;
+    if (!resolvedFacilityId) {
+      setCreateError("સિસ્ટમમાં કોઈ સુવિધા ઉપલબ્ધ નથી.");
+      return;
+    }
+
     setSuppSubmitting(true);
     try {
       const amt = Number(suppAmount) || 0;
       const notePrefix = "[સપ્લીમેન્ટરી બુકિંગ / Supplementary]";
-      const finalNotes = suppNotes.trim() ? `${notePrefix} ${suppNotes.trim()}` : notePrefix;
+      const customFacTag = isCustomFac ? ` [Custom Facility: ${suppCustomFacility.trim()}]` : "";
+      const finalNotes = suppNotes.trim()
+        ? `${notePrefix}${customFacTag} ${suppNotes.trim()}`
+        : `${notePrefix}${customFacTag}`;
 
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          facilityId: suppFacilityId,
+          facilityId: resolvedFacilityId,
+          skipConflictCheck: isCustomFac,
           customerName: suppName.trim(),
           customerPhone: suppPhone.trim() || "0000000000",
           eventType: "Supplementary / Temp Booking",
@@ -3990,8 +4009,12 @@ function BookingsManagementContent() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {paginatedSupplementaryBookings.map((b, idx) => {
-                      const cleanNote = String(b.notes || "")
+                      const rawNotes = String(b.notes || "");
+                      const customFacMatch = rawNotes.match(/\[Custom Facility:\s*([^\]]+)\]/i);
+                      const displayFacility = customFacMatch?.[1]?.trim() || b.facility?.name || "-";
+                      const cleanNote = rawNotes
                         .replace(/\[સપ્લીમેન્ટરી બુકિંગ \/ Supplementary\]\s*/i, "")
+                        .replace(/\[Custom Facility:\s*[^\]]+\]\s*/i, "")
                         .trim();
                       return (
                         <tr key={b.id} className="hover:bg-amber-50/40">
@@ -4015,7 +4038,12 @@ function BookingsManagementContent() {
                             )}
                           </td>
                           <td className="p-3 border-r border-slate-100 font-bold text-slate-800">
-                            {b.facility?.name || "-"}
+                            {displayFacility}
+                            {customFacMatch && (
+                              <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                                કસ્ટમ
+                              </span>
+                            )}
                           </td>
                           <td className="p-3 border-r border-slate-100 whitespace-nowrap">
                             <div className="font-bold text-slate-800">
@@ -5382,7 +5410,20 @@ function BookingsManagementContent() {
                               {fac.name}
                             </option>
                           ))}
+                          <option value="CUSTOM">
+                            ✍️ અન્ય / પોતાની રીતે સુવિધા લખો (Write Custom Facility)
+                          </option>
                         </select>
+                        {suppFacilityId === "CUSTOM" && (
+                          <input
+                            type="text"
+                            required
+                            value={suppCustomFacility}
+                            onChange={(e) => setSuppCustomFacility(e.target.value)}
+                            placeholder="દા.ત. ટેરેસ, પાર્કિંગ, ઓફિસ રૂમ વગેરે લખો..."
+                            className="mt-2 w-full px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-300 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          />
+                        )}
                       </div>
 
                       {/* 3. Amount */}
@@ -5466,7 +5507,7 @@ function BookingsManagementContent() {
                     </div>
 
                     {/* Real-time Calendar & Time Conflict Checker */}
-                    {suppFacilityId && suppDate && (
+                    {suppFacilityId && suppFacilityId !== "CUSTOM" && suppDate && (
                       <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
                         <div className="flex items-center justify-between flex-wrap gap-2">
                           <span className="text-xs font-black text-slate-800 flex items-center gap-1.5">
@@ -5546,7 +5587,14 @@ function BookingsManagementContent() {
                   </button>
                   <button
                     type="submit"
-                    disabled={suppSubmitting || !!suppConflict || suppTimeInvalid || !suppFacilityId || !suppName.trim()}
+                    disabled={
+                      suppSubmitting ||
+                      (suppFacilityId !== "CUSTOM" && !!suppConflict) ||
+                      suppTimeInvalid ||
+                      !suppFacilityId ||
+                      (suppFacilityId === "CUSTOM" && !suppCustomFacility.trim()) ||
+                      !suppName.trim()
+                    }
                     className="px-5 py-2.5 rounded-xl text-xs font-black text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition cursor-pointer flex items-center gap-2"
                   >
                     {suppSubmitting ? "સેવ થઈ રહ્યું છે..." : "⚡ સપ્લીમેન્ટરી બુકિંગ સેવ કરો"}

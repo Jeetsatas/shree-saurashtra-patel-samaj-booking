@@ -523,13 +523,15 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Check if slots overlap using exact timestamp ranges
-    const conflictingBooking = activeConflicts.find((existing) =>
-      doBookingsConflict(
-        { startDate: existing.startDate, slot: existing.slot },
-        { startDate: start, slot: requestedSlot }
-      )
-    );
+    // Check if slots overlap using exact timestamp ranges (skip for custom-named supplementary facilities)
+    const conflictingBooking = body.skipConflictCheck
+      ? undefined
+      : activeConflicts.find((existing) =>
+          doBookingsConflict(
+            { startDate: existing.startDate, slot: existing.slot },
+            { startDate: start, slot: requestedSlot }
+          )
+        );
 
     if (conflictingBooking) {
       return NextResponse.json(

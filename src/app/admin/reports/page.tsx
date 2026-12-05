@@ -1483,8 +1483,12 @@ function AuditReportsContent() {
                   ) : (
                     supplementaryAuditRows.map((b: any, idx: number) => {
                       const amt = Number(b.incomeAmount ?? b.netAmount ?? b.totalAmount ?? 0);
-                      const cleanNote = String(b.notes || "")
+                      const rawNotes = String(b.notes || "");
+                      const customFacMatch = rawNotes.match(/\[Custom Facility:\s*([^\]]+)\]/i);
+                      const displayFacility = customFacMatch?.[1]?.trim() || b.facility?.name || "-";
+                      const cleanNote = rawNotes
                         .replace(/\[સપ્લીમેન્ટરી બુકિંગ \/ Supplementary\]\s*/i, "")
+                        .replace(/\[Custom Facility:\s*[^\]]+\]\s*/i, "")
                         .trim();
                       return (
                         <tr key={b.id || idx} className="hover:bg-amber-50/30">
@@ -1501,7 +1505,12 @@ function AuditReportsContent() {
                             )}
                           </td>
                           <td className="p-2.5 border-r border-slate-100 font-semibold text-slate-800">
-                            {b.facility?.name || "-"}
+                            {displayFacility}
+                            {customFacMatch && (
+                              <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                                કસ્ટમ
+                              </span>
+                            )}
                           </td>
                           <td className="p-2.5 border-r border-slate-100 whitespace-nowrap">
                             <div className="font-semibold text-slate-800">
