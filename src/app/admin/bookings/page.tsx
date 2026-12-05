@@ -375,7 +375,7 @@ function BookingsManagementContent() {
   const [pageSize, setPageSize] = useState<number>(25);
 
   // View Format: PARTY_WISE (Default - proper party format with facilities & 4-metric strip) or FLAT (raw individual rows)
-  const [viewMode, setViewMode] = useState<"PARTY_WISE" | "FLAT">("PARTY_WISE");
+  const [viewMode, setViewMode] = useState<"PARTY_WISE" | "FLAT" | "SUPPLEMENTARY">("PARTY_WISE");
   const [selectedPartyKey, setSelectedPartyKey] = useState<string | null>(null);
   const [alphabetFilter, setAlphabetFilter] = useState<string>("ALL");
   const [addingToParty, setAddingToParty] = useState<PartyBookingGroup | null>(null);
@@ -2440,9 +2440,29 @@ function BookingsManagementContent() {
     });
   }, [sortedPartyGroups, alphabetFilter]);
 
+  const isSupplementaryBooking = (b: any): boolean => {
+    const et = String(b?.eventType || "").toLowerCase();
+    const nt = String(b?.notes || "").toLowerCase();
+    return (
+      et.includes("supplementary") ||
+      nt.includes("સપ્લીમેન્ટરી") ||
+      nt.includes("[supplementary")
+    );
+  };
+
+  const supplementaryBookings = useMemo(() => {
+    return sortedBookings.filter(isSupplementaryBooking);
+  }, [sortedBookings]);
+
   const totalPartyPages = Math.max(1, Math.ceil(alphabetFilteredPartyGroups.length / pageSize));
   const totalFlatPages = Math.max(1, Math.ceil(sortedBookings.length / pageSize));
-  const totalPages = viewMode === "PARTY_WISE" ? totalPartyPages : totalFlatPages;
+  const totalSupplementaryPages = Math.max(1, Math.ceil(supplementaryBookings.length / pageSize));
+  const totalPages =
+    viewMode === "PARTY_WISE"
+      ? totalPartyPages
+      : viewMode === "SUPPLEMENTARY"
+      ? totalSupplementaryPages
+      : totalFlatPages;
 
   const startIndex = (currentPage - 1) * pageSize;
   const paginatedPartyGroups = useMemo(() => {
@@ -2452,6 +2472,10 @@ function BookingsManagementContent() {
   const paginatedBookings = useMemo(() => {
     return sortedBookings.slice(startIndex, startIndex + pageSize);
   }, [sortedBookings, startIndex, pageSize]);
+
+  const paginatedSupplementaryBookings = useMemo(() => {
+    return supplementaryBookings.slice(startIndex, startIndex + pageSize);
+  }, [supplementaryBookings, startIndex, pageSize]);
 
   // Active party selection for 2-Panel Master-Detail view
   const activeParty = useMemo(() => {
@@ -2538,8 +2562,11 @@ function BookingsManagementContent() {
     if (viewMode === "PARTY_WISE") {
       return paginatedPartyGroups.flatMap((g) => g.bookingIds);
     }
+    if (viewMode === "SUPPLEMENTARY") {
+      return paginatedSupplementaryBookings.map((b) => b.id);
+    }
     return paginatedBookings.map((b) => b.id);
-  }, [viewMode, paginatedPartyGroups, paginatedBookings]);
+  }, [viewMode, paginatedPartyGroups, paginatedSupplementaryBookings, paginatedBookings]);
 
   const isAllSelected = allCurrentIds.length > 0 && allCurrentIds.every((id) => selectedBookingIds.includes(id));
 
@@ -2886,6 +2913,26 @@ function BookingsManagementContent() {
                 {sortedBookings.length}
               </span>
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("SUPPLEMENTARY")}
+              className={`px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                viewMode === "SUPPLEMENTARY"
+                  ? "bg-amber-600 text-white shadow-sm border border-amber-700 font-black"
+                  : "text-amber-900 bg-amber-50/70 hover:bg-amber-100 border border-amber-200"
+              }`}
+            >
+              <span>⚡ સપ્લીમેન્ટરી બુકિંગ (Supplementary)</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full ml-1 ${
+                  viewMode === "SUPPLEMENTARY"
+                    ? "bg-amber-800 text-white"
+                    : "bg-amber-200 text-amber-950"
+                }`}
+              >
+                {supplementaryBookings.length}
+              </span>
+            </button>
           </div>
 
           <div className="flex items-center gap-3 text-xs text-slate-600 font-medium">
@@ -2904,6 +2951,8 @@ function BookingsManagementContent() {
             <span className="font-semibold text-slate-700">
               {viewMode === "PARTY_WISE"
                 ? `કુલ ${sortedPartyGroups.length} પાર્ટીઓ (${sortedBookings.length} સુવિધા બુકિંગ્સ)`
+                : viewMode === "SUPPLEMENTARY"
+                ? `કુલ ${supplementaryBookings.length} સપ્લીમેન્ટરી બુકિંગ્સ`
                 : `કુલ ${sortedBookings.length} સુવિધા બુકિંગ્સ`}
             </span>
           </div>
@@ -3894,8 +3943,143 @@ function BookingsManagementContent() {
           </>
         )}
 
-        {/* Pagination Controls (Adapts to Party-Wise or Flat Mode) */}
-        {(viewMode === "PARTY_WISE" ? sortedPartyGroups.length : sortedBookings.length) > 0 && (
+        {/* VIEW 3: SUPPLEMENTARY BOOKINGS TAB */}
+        {viewMode === "SUPPLEMENTARY" && (
+          <div className="p-4 sm:p-6 bg-amber-50/30 min-h-[420px] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl p-3.5">
+              <div>
+                <div className="text-xs font-black text-amber-950 flex items-center gap-1.5">
+                  <span>⚡ સપ્લીમેન્ટરી / ટેમ્પરરી બુકિંગ્સ (Supplementary Bookings)</span>
+                </div>
+                <p className="text-[11px] text-amber-800 mt-0.5">
+                  ટૂંકા સમય માટે મેન્યુઅલ એન્ટ્રી દ્વારા કરેલા તમામ સપ્લીમેન્ટરી બુકિંગ્સની યાદી
+                </p>
+              </div>
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewBookingMode("SUPPLEMENTARY");
+                    setShowCreateModal(true);
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-black bg-amber-600 hover:bg-amber-700 text-white shadow-xs transition cursor-pointer"
+                >
+                  + નવું સપ્લીમેન્ટરી બુકિંગ
+                </button>
+              )}
+            </div>
+
+            {paginatedSupplementaryBookings.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500 text-sm font-bold">
+                કોઈ સપ્લીમેન્ટરી બુકિંગ મળેલ નથી.
+              </div>
+            ) : (
+              <div className="overflow-x-auto bg-white rounded-2xl border border-slate-200 shadow-2xs">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead className="bg-amber-100/70 border-b border-amber-200 text-[11px] font-black text-slate-800">
+                    <tr>
+                      {isSuperAdmin && <th className="p-3 w-10 text-center">#</th>}
+                      <th className="p-3 border-r border-amber-200/70">બુકિંગ નં</th>
+                      <th className="p-3 border-r border-amber-200/70">નામ અને ફોન</th>
+                      <th className="p-3 border-r border-amber-200/70">સુવિધા (Facility)</th>
+                      <th className="p-3 border-r border-amber-200/70">તારીખ અને સમય</th>
+                      <th className="p-3 text-right border-r border-amber-200/70">રકમ (Amount)</th>
+                      <th className="p-3 border-r border-amber-200/70">નોંધ</th>
+                      <th className="p-3 text-center">સ્થિતિ / એક્શન</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {paginatedSupplementaryBookings.map((b, idx) => {
+                      const cleanNote = String(b.notes || "")
+                        .replace(/\[સપ્લીમેન્ટરી બુકિંગ \/ Supplementary\]\s*/i, "")
+                        .trim();
+                      return (
+                        <tr key={b.id} className="hover:bg-amber-50/40">
+                          {isSuperAdmin && (
+                            <td className="p-3 text-center">
+                              <input
+                                type="checkbox"
+                                checked={selectedBookingIds.includes(b.id)}
+                                onChange={() => toggleSelectBooking(b.id)}
+                                className="w-4 h-4 rounded text-amber-600 cursor-pointer"
+                              />
+                            </td>
+                          )}
+                          <td className="p-3 border-r border-slate-100 font-mono font-bold text-blue-700 whitespace-nowrap">
+                            {b.bookingNumber}
+                          </td>
+                          <td className="p-3 border-r border-slate-100">
+                            <div className="font-black text-slate-900">{b.customerName}</div>
+                            {b.customerPhone && b.customerPhone !== "0000000000" && (
+                              <div className="text-[11px] text-slate-500 font-mono">{b.customerPhone}</div>
+                            )}
+                          </td>
+                          <td className="p-3 border-r border-slate-100 font-bold text-slate-800">
+                            {b.facility?.name || "-"}
+                          </td>
+                          <td className="p-3 border-r border-slate-100 whitespace-nowrap">
+                            <div className="font-bold text-slate-800">
+                              {new Date(b.startDate).toLocaleDateString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </div>
+                            <div className="text-[11px] font-mono text-amber-900 font-semibold">
+                              {b.slot}
+                            </div>
+                          </td>
+                          <td className="p-3 text-right border-r border-slate-100 font-mono font-black text-slate-900 whitespace-nowrap">
+                            ₹{Number(b.totalAmount || 0).toLocaleString("en-IN")}
+                          </td>
+                          <td className="p-3 border-r border-slate-100 text-[11px] text-slate-600 max-w-[200px]">
+                            {cleanNote || "-"}
+                          </td>
+                          <td className="p-3 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Link
+                                href={`/admin/bookings/${b.id}/receipt`}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px]"
+                              >
+                                Slip
+                              </Link>
+                              {isSuperAdmin && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEdit(b)}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[11px] cursor-pointer"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteClick(b)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                    title="Delete Booking"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Pagination Controls (Adapts to Party-Wise, Supplementary or Flat Mode) */}
+        {(viewMode === "PARTY_WISE"
+          ? sortedPartyGroups.length
+          : viewMode === "SUPPLEMENTARY"
+          ? supplementaryBookings.length
+          : sortedBookings.length) > 0 && (
           <div className="bg-slate-50 border-t border-slate-200 px-4 py-3 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-slate-600">
               <span className="font-medium text-slate-500">પ્રતિ પેજ (Per Page):</span>

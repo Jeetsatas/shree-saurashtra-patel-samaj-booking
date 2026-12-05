@@ -37,7 +37,7 @@ function AuditReportsContent() {
   const [selectedMonth, setSelectedMonth] = useState<string>("ALL");
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState(partyParam);
-  const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS" | "DEPOSIT_LEDGER">("PARTY_WISE");
+  const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS" | "DEPOSIT_LEDGER" | "SUPPLEMENTARY">("PARTY_WISE");
   const [depositStatusFilter, setDepositStatusFilter] = useState<"ALL" | "HELD" | "REFUNDED" | "FORFEITED_TO_INCOME" | "REVERSED_REFUND">("ALL");
 
   const [data, setData] = useState<any>(null);
@@ -152,6 +152,34 @@ function AuditReportsContent() {
     }
     return { gross, disc, income, dep, billed, jama, rem };
   }, [filteredParties]);
+
+  const supplementaryAuditRows = useMemo(() => {
+    return filteredBookings.filter((b: any) => {
+      const et = String(b?.eventType || "").toLowerCase();
+      const nt = String(b?.notes || "").toLowerCase();
+      return (
+        et.includes("supplementary") ||
+        nt.includes("સપ્લીમેન્ટરી") ||
+        nt.includes("[supplementary")
+      );
+    });
+  }, [filteredBookings]);
+
+  const supplementaryAuditSummary = useMemo(() => {
+    let totalAmount = 0;
+    let paidAmount = 0;
+    let pendingAmount = 0;
+    for (const b of supplementaryAuditRows) {
+      const amt = Number(b.incomeAmount ?? b.netAmount ?? b.totalAmount ?? 0);
+      totalAmount += amt;
+      if (b.paymentStatus === "PAID") {
+        paidAmount += amt;
+      } else {
+        pendingAmount += amt;
+      }
+    }
+    return { totalAmount, paidAmount, pendingAmount };
+  }, [supplementaryAuditRows]);
 
   const depositLedgerRows = useMemo(() => {
     if (!data?.partyGroups) return [];
@@ -720,6 +748,18 @@ function AuditReportsContent() {
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
                 <span>ડિપોઝિટ ખાતાવહી ({depositLedgerRows.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveLedgerTab("SUPPLEMENTARY")}
+                className={`px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                  activeLedgerTab === "SUPPLEMENTARY"
+                    ? "bg-amber-600 text-white shadow-2xs border border-amber-700"
+                    : "text-amber-900 bg-amber-50/60 hover:bg-amber-100/70"
+                }`}
+              >
+                <span>⚡ સપ્લીમેન્ટરી બુકિંગ ({supplementaryAuditRows.length})</span>
               </button>
             </div>
           </div>
@@ -1382,6 +1422,130 @@ function AuditReportsContent() {
                       ₹{(depositLedgerSummary.totalRefunded + depositLedgerSummary.totalForfeited).toLocaleString("en-IN")}
                     </td>
                     <td colSpan={3}></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* VIEW 4: SUPPLEMENTARY BOOKINGS AUDIT LEDGER */}
+        {activeLedgerTab === "SUPPLEMENTARY" && (
+          <div className="space-y-4 p-4">
+            {/* Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                <div className="text-[11px] font-bold text-amber-800">કુલ સપ્લીમેન્ટરી બુકિંગ</div>
+                <div className="text-lg font-black text-amber-950 font-mono mt-0.5">
+                  {supplementaryAuditRows.length} બુકિંગ્સ
+                </div>
+              </div>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                <div className="text-[11px] font-bold text-emerald-800">કુલ સપ્લીમેન્ટરી આવક</div>
+                <div className="text-lg font-black text-emerald-950 font-mono mt-0.5">
+                  ₹{supplementaryAuditSummary.totalAmount.toLocaleString("en-IN")}
+                </div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <div className="text-[11px] font-bold text-slate-600">જમા / બાકી વિગત</div>
+                <div className="text-xs font-bold mt-1 flex items-center gap-3">
+                  <span className="text-emerald-700 font-mono">
+                    જમા: ₹{supplementaryAuditSummary.paidAmount.toLocaleString("en-IN")}
+                  </span>
+                  <span className="text-rose-700 font-mono">
+                    બાકી: ₹{supplementaryAuditSummary.pendingAmount.toLocaleString("en-IN")}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-amber-100/70 border-b border-amber-200 text-[11px] font-bold text-slate-800">
+                  <tr>
+                    <th className="p-2.5 border-r border-amber-200 text-center w-10">#</th>
+                    <th className="p-2.5 border-r border-amber-200 whitespace-nowrap">વાઉચર નં</th>
+                    <th className="p-2.5 border-r border-amber-200">નામ અને ફોન</th>
+                    <th className="p-2.5 border-r border-amber-200">સુવિધા</th>
+                    <th className="p-2.5 border-r border-amber-200 whitespace-nowrap">તારીખ અને સમય</th>
+                    <th className="p-2.5 text-right border-r border-amber-200 whitespace-nowrap">રકમ (Amount)</th>
+                    <th className="p-2.5 text-center border-r border-amber-200 whitespace-nowrap">પેમેન્ટ સ્થિતિ</th>
+                    <th className="p-2.5">નોંધ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {supplementaryAuditRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="p-8 text-center text-slate-500 font-medium">
+                        કોઈ સપ્લીમેન્ટરી બુકિંગ રેકોર્ડ મળેલ નથી.
+                      </td>
+                    </tr>
+                  ) : (
+                    supplementaryAuditRows.map((b: any, idx: number) => {
+                      const amt = Number(b.incomeAmount ?? b.netAmount ?? b.totalAmount ?? 0);
+                      const cleanNote = String(b.notes || "")
+                        .replace(/\[સપ્લીમેન્ટરી બુકિંગ \/ Supplementary\]\s*/i, "")
+                        .trim();
+                      return (
+                        <tr key={b.id || idx} className="hover:bg-amber-50/30">
+                          <td className="p-2.5 text-center border-r border-slate-100 font-mono text-slate-500">
+                            {idx + 1}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-100 font-mono font-bold text-blue-700 whitespace-nowrap">
+                            {b.bookingNumber}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-100">
+                            <div className="font-bold text-slate-900">{b.customerName}</div>
+                            {b.customerPhone && b.customerPhone !== "0000000000" && (
+                              <div className="text-[11px] text-slate-500 font-mono">{b.customerPhone}</div>
+                            )}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-100 font-semibold text-slate-800">
+                            {b.facility?.name || "-"}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-100 whitespace-nowrap">
+                            <div className="font-semibold text-slate-800">
+                              {new Date(b.startDate).toLocaleDateString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </div>
+                            <div className="text-[11px] font-mono text-amber-800">{b.slot}</div>
+                          </td>
+                          <td className="p-2.5 text-right border-r border-slate-100 font-mono font-black text-emerald-900 tabular-nums whitespace-nowrap">
+                            ₹{amt.toLocaleString("en-IN")}
+                          </td>
+                          <td className="p-2.5 text-center border-r border-slate-100 whitespace-nowrap">
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                b.paymentStatus === "PAID"
+                                  ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                                  : b.paymentStatus === "PARTIAL"
+                                  ? "bg-amber-100 text-amber-800 border-amber-300"
+                                  : "bg-rose-100 text-rose-800 border-rose-300"
+                              }`}
+                            >
+                              {b.paymentStatus}
+                            </span>
+                          </td>
+                          <td className="p-2.5 text-[11px] text-slate-600">
+                            {cleanNote || "-"}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+                <tfoot className="bg-amber-100/80 font-bold border-t-2 border-amber-300 text-slate-900">
+                  <tr>
+                    <td colSpan={5} className="p-2.5 text-right border-r border-amber-200 font-black">
+                      કુલ સપ્લીમેન્ટરી સરવાળો ({supplementaryAuditRows.length} બુકિંગ્સ):
+                    </td>
+                    <td className="p-2.5 text-right font-mono font-black text-emerald-950 border-r border-amber-200 tabular-nums whitespace-nowrap">
+                      ₹{supplementaryAuditSummary.totalAmount.toLocaleString("en-IN")}
+                    </td>
+                    <td colSpan={2}></td>
                   </tr>
                 </tfoot>
               </table>
