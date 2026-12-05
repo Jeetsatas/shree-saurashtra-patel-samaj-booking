@@ -190,7 +190,9 @@ function AdminPaymentStatusContent() {
 
   // DEPOSIT MODAL (Refund / Forfeit to Income / Reverse Entry)
   const [selectedPartyForDeposit, setSelectedPartyForDeposit] = useState<PartyBookingGroup | null>(null);
-  const [depositActionMode, setDepositActionMode] = useState<"REFUND" | "FORFEIT_TO_INCOME" | "REVERSE_TO_REFUND" | "RESET_HELD">("REFUND");
+  const [depositActionMode, setDepositActionMode] = useState<"REFUND" | "PARTIAL_DEDUCT_REFUND" | "FORFEIT_TO_INCOME" | "REVERSE_TO_REFUND" | "RESET_HELD">("REFUND");
+  const [depositDeductAmountInput, setDepositDeductAmountInput] = useState<string>("");
+  const [depositDeductReasonInput, setDepositDeductReasonInput] = useState<string>("");
   const [depositAmountInput, setDepositAmountInput] = useState<string>("");
   const [depositDateInput, setDepositDateInput] = useState<string>(() => {
     const today = new Date();
@@ -733,13 +735,15 @@ function AdminPaymentStatusContent() {
     // Otherwise default to REFUND
     if (currentStatus === "FORFEITED_TO_INCOME") {
       setDepositActionMode("REVERSE_TO_REFUND");
-    } else if (currentStatus === "REFUNDED" || currentStatus === "REVERSED_REFUND") {
+    } else if (currentStatus === "REFUNDED" || currentStatus === "REVERSED_REFUND" || currentStatus === "PARTIAL_DEDUCT_REFUND") {
       setDepositActionMode("RESET_HELD");
     } else {
       setDepositActionMode("REFUND");
     }
 
     setDepositAmountInput(String(party.deposit ?? 0));
+    setDepositDeductAmountInput("");
+    setDepositDeductReasonInput("");
     const today = new Date();
     setDepositDateInput(
       `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
@@ -760,9 +764,22 @@ function AdminPaymentStatusContent() {
     if (!selectedPartyForDeposit) return;
 
     try {
-      const amt = Number(depositAmountInput) || selectedPartyForDeposit.deposit;
+      const totalDep = selectedPartyForDeposit.deposit;
+      const amt = Number(depositAmountInput) || totalDep;
+      const deductAmt = Math.max(0, Number(depositDeductAmountInput) || 0);
       const nowIso = new Date().toISOString();
       const dateStr = depositDateInput || nowIso.slice(0, 10);
+
+      if (depositActionMode === "PARTIAL_DEDUCT_REFUND") {
+        if (deductAmt <= 0 || deductAmt > totalDep) {
+          setDepositError(`કપાત રકમ ₹1 થી ₹${totalDep.toLocaleString("en-IN")} ની વચ્ચે હોવી જોઈએ.`);
+          return;
+        }
+        if (!depositDeductReasonInput.trim()) {
+          setDepositError("કૃપા કરીને કપાતનું કારણ લખો (દા.ત. ખુરશી નુકસાન, વધારાનું AC બિલ, સફાઈ).");
+          return;
+        }
+      }
 
       let targetStatus: DepositStatus = "HELD";
       let entryType: DepositLedgerEntry["type"] = "COLLECTED";
@@ -774,6 +791,11 @@ function AdminPaymentStatusContent() {
         entryType = "REFUND";
         refundedAmount = amt;
         incomeRecognized = 0; // NOT recognized in income
+      } else if (depositActionMode === "PARTIAL_DEDUCT_REFUND") {
+        targetStatus = "PARTIAL_DEDUCT_REFUND";
+        entryType = "PARTIAL_DEDUCT";
+        incomeRecognized = deductAmt;
+        refundedAmount = Math.max(0, totalDep - deductAmt);
       } else if (depositActionMode === "FORFEIT_TO_INCOME") {
         targetStatus = "FORFEITED_TO_INCOME";
         entryType = "ADD_TO_INCOME";
@@ -800,6 +822,8 @@ function AdminPaymentStatusContent() {
       const defaultNotes =
         depositActionMode === "REFUND"
           ? `કાર્યક્રમ પૂર્ણ થયા બાદ પાર્ટીને ₹${amt.toLocaleString("en-IN")} ડિપોઝિટ પરત આપેલ.`
+          : depositActionMode === "PARTIAL_DEDUCT_REFUND"
+          ? `કુલ ડિપોઝિટ ₹${totalDep.toLocaleString("en-IN")} માંથી ₹${deductAmt.toLocaleString("en-IN")} કપાત (${depositDeductReasonInput.trim()}) કરીને બાકી ₹${refundedAmount.toLocaleString("en-IN")} પરત આપેલ.`
           : depositActionMode === "FORFEIT_TO_INCOME"
           ? `પાર્ટીનો કોઈ સંપર્ક કે દાવો ન હોવાથી ₹${amt.toLocaleString("en-IN")} ડિપોઝિટ ટ્રસ્ટ આવકમાં જમા કરેલ.`
           : depositActionMode === "REVERSE_TO_REFUND"
@@ -810,7 +834,10 @@ function AdminPaymentStatusContent() {
         id: `dep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         type: entryType,
         status: targetStatus,
-        amount: amt,
+        amount: depositActionMode === "PARTIAL_DEDUCT_REFUND" ? refundedAmount : amt,
+        deductedAmount: depositActionMode === "PARTIAL_DEDUCT_REFUND" ? deductAmt : undefined,
+        refundedAmount: depositActionMode === "PARTIAL_DEDUCT_REFUND" ? refundedAmount : undefined,
+        deductionReason: depositActionMode === "PARTIAL_DEDUCT_REFUND" ? depositDeductReasonInput.trim() : undefined,
         date: dateStr,
         paymentMode: depositPaymentMode,
         refNo: depositRefNoInput.trim() || undefined,
@@ -856,6 +883,8 @@ function AdminPaymentStatusContent() {
       const toastSuccessMsg =
         depositActionMode === "REFUND"
           ? "✓ ડિપોઝિટ પાર્ટીને સફળતાપૂર્વક રિફંડ કરવામાં આવી છે!"
+          : depositActionMode === "PARTIAL_DEDUCT_REFUND"
+          ? "✓ આંશિક કપાત આવકમાં ઉમેરી બાકી ડિપોઝિટ પરત કરવામાં આવી છે!"
           : depositActionMode === "FORFEIT_TO_INCOME"
           ? "✓ ડિપોઝિટ સફળતાપૂર્વક ટ્રસ્ટ આવકમાં જમા કરવામાં આવી છે!"
           : depositActionMode === "REVERSE_TO_REFUND"
@@ -2116,6 +2145,19 @@ function AdminPaymentStatusContent() {
                                           </div>
                                         )}
                                       </div>
+                                    ) : party.depositStatus === "PARTIAL_DEDUCT_REFUND" ? (
+                                      <div className="space-y-0.5">
+                                        <div className="font-bold text-teal-900 flex items-center gap-1">
+                                          <span>✂️ આંશિક કપાત + બાકી પરત (Partial Deduct & Refund)</span>
+                                        </div>
+                                        <div className="text-teal-800 font-semibold flex flex-wrap gap-3">
+                                          <span>કપાત (આવક): ₹{(party.depositIncomeRecognized || 0).toLocaleString("en-IN")}</span>
+                                          <span>પાર્ટીને પરત: ₹{(party.depositRefundedAmount || 0).toLocaleString("en-IN")}</span>
+                                        </div>
+                                        {party.depositRecord?.lastActionNote && (
+                                          <div className="text-slate-600">{party.depositRecord.lastActionNote}</div>
+                                        )}
+                                      </div>
                                     ) : party.depositStatus === "REFUNDED" ? (
                                       <div className="space-y-0.5">
                                         <div className="font-bold text-blue-900 flex items-center gap-1">
@@ -3047,11 +3089,94 @@ function AdminPaymentStatusContent() {
                       સામાન્ય અનામત ડિપોઝિટ સ્થિતિમાં પરત લાવો (હજુ કોઈ નિર્ણય ન લીધો હોય ત્યારે).
                     </p>
                   </button>
+
+                  {/* Action 5: Partial Deduction + Refund Remaining */}
+                  <button
+                    type="button"
+                    onClick={() => setDepositActionMode("PARTIAL_DEDUCT_REFUND")}
+                    className={`sm:col-span-2 p-3 rounded-2xl border text-left transition flex flex-col justify-between cursor-pointer ${
+                      depositActionMode === "PARTIAL_DEDUCT_REFUND"
+                        ? "border-teal-600 bg-teal-50/80 ring-2 ring-teal-500/20"
+                        : "border-slate-200 hover:border-slate-300 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-teal-950 flex items-center gap-1.5">
+                        <Banknote className="w-3.5 h-3.5 text-teal-700" />
+                        <span>૫. આંશિક કપાત + બાકી પરત (Partial Deduction & Refund)</span>
+                      </span>
+                      {depositActionMode === "PARTIAL_DEDUCT_REFUND" && (
+                        <Check className="w-4 h-4 text-teal-700" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                      નુકસાની, વધારાનું AC બિલ કે સફાઈ ખર્ચની રકમ ડિપોઝિટમાંથી કાપીને (ટ્રસ્ટ આવકમાં જમા) બાકીની રકમ પાર્ટીને પરત આપવી.
+                    </p>
+                  </button>
                 </div>
               </div>
 
               {/* Action Form Fields */}
               <div className="p-4 rounded-2xl border-2 border-slate-200 bg-slate-50/60 space-y-3.5">
+                {depositActionMode === "PARTIAL_DEDUCT_REFUND" ? (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-bold text-rose-800 block mb-1">
+                          કપાત રકમ (Deduction Amount ₹) *
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-400">
+                            ₹
+                          </span>
+                          <input
+                            type="number"
+                            min="1"
+                            max={selectedPartyForDeposit.deposit}
+                            step="1"
+                            value={depositDeductAmountInput}
+                            onChange={(e) => setDepositDeductAmountInput(e.target.value)}
+                            placeholder="દા.ત. 3000"
+                            className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-rose-300 text-sm font-black text-rose-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                          એક્શન તારીખ (Action Date) *
+                        </label>
+                        <input
+                          type="date"
+                          value={depositDateInput}
+                          onChange={(e) => setDepositDateInput(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-teal-50 border border-teal-300 text-xs font-bold text-teal-950 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        કુલ ડિપોઝિટ: ₹{selectedPartyForDeposit.deposit.toLocaleString("en-IN")} − કપાત: ₹{(Number(depositDeductAmountInput) || 0).toLocaleString("en-IN")}
+                      </span>
+                      <span className="text-sm font-black text-emerald-800">
+                        પાર્ટીને પરત: ₹{Math.max(0, selectedPartyForDeposit.deposit - (Number(depositDeductAmountInput) || 0)).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                        કપાતનું કારણ (Deduction Reason) *
+                      </label>
+                      <input
+                        type="text"
+                        value={depositDeductReasonInput}
+                        onChange={(e) => setDepositDeductReasonInput(e.target.value)}
+                        placeholder="દા.ત. ખુરશી/સામાન નુકસાન, વધારાનું AC બિલ, વધારાની સફાઈ..."
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                      />
+                    </div>
+                  </div>
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-[11px] font-bold text-slate-700 block mb-1">
@@ -3084,8 +3209,9 @@ function AdminPaymentStatusContent() {
                     />
                   </div>
                 </div>
+                )}
 
-                {(depositActionMode === "REFUND" || depositActionMode === "REVERSE_TO_REFUND") && (
+                {(depositActionMode === "REFUND" || depositActionMode === "PARTIAL_DEDUCT_REFUND" || depositActionMode === "REVERSE_TO_REFUND") && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-[11px] font-bold text-slate-700 block mb-1">
@@ -3230,6 +3356,8 @@ function AdminPaymentStatusContent() {
                             <span className="text-[10px] font-bold text-amber-900">
                               {h.status === "FORFEITED_TO_INCOME"
                                 ? "💰 આવકમાં જમા"
+                                : h.status === "PARTIAL_DEDUCT_REFUND"
+                                ? `✂️ કપાત ₹${(h.deductedAmount || 0).toLocaleString("en-IN")} + પરત`
                                 : h.status === "REVERSED_REFUND"
                                 ? "🔄 રિવર્સ રિફંડ"
                                 : h.status === "REFUNDED"

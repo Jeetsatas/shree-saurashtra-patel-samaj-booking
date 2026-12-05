@@ -42,7 +42,7 @@ function AuditReportsContent() {
   const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS" | "DEPOSIT_LEDGER" | "SUPPLEMENTARY" | "ARRANGER_PRINT">("PARTY_WISE");
   const [arrangerFromDate, setArrangerFromDate] = useState<string>("");
   const [arrangerToDate, setArrangerToDate] = useState<string>("");
-  const [depositStatusFilter, setDepositStatusFilter] = useState<"ALL" | "HELD" | "REFUNDED" | "FORFEITED_TO_INCOME" | "REVERSED_REFUND">("ALL");
+  const [depositStatusFilter, setDepositStatusFilter] = useState<"ALL" | "HELD" | "REFUNDED" | "PARTIAL_DEDUCT_REFUND" | "FORFEITED_TO_INCOME" | "REVERSED_REFUND">("ALL");
 
   const auditUrl = useMemo(() => {
     const params = new URLSearchParams({
@@ -241,6 +241,7 @@ function AuditReportsContent() {
     const statusLabelMap: Record<string, string> = {
       HELD: "બાકી અનામત ચાલુ held pending",
       REFUNDED: "પરત કરેલ રિફંડ refunded returned",
+      PARTIAL_DEDUCT_REFUND: "આંશિક કપાત બાકી પરત partial deduct refund",
       FORFEITED_TO_INCOME: "જપ્ત આવકમાં જમા forfeited income",
       REVERSED_REFUND: "રિવર્સ રિફંડ reversed",
     };
@@ -256,7 +257,7 @@ function AuditReportsContent() {
       const historyText = Array.isArray(g.depositRecord?.history)
         ? g.depositRecord.history
             .map((h: any) =>
-              `${h.action || ""} ${h.amount || ""} ${h.remark || h.notes || ""} ${h.at ? new Date(h.at).toLocaleDateString("en-GB") : ""}`
+              `${h.type || h.action || ""} ${h.status || ""} ${h.amount || ""} ${h.deductedAmount || ""} ${h.refundedAmount || ""} ${h.deductionReason || ""} ${h.remark || h.notes || ""} ${h.date || (h.at ? new Date(h.at).toLocaleDateString("en-GB") : "")}`
             )
             .join(" ")
         : "";
@@ -299,6 +300,12 @@ function AuditReportsContent() {
       totalExpected += dep;
       if (status === "REFUNDED") {
         totalRefunded += Number(g.depositRefundedAmount || dep);
+        refundedCount++;
+      } else if (status === "PARTIAL_DEDUCT_REFUND") {
+        const inc = Number(g.depositIncomeRecognized || 0);
+        const ref = Number(g.depositRefundedAmount ?? Math.max(0, dep - inc));
+        totalForfeited += inc;
+        totalRefunded += ref;
         refundedCount++;
       } else if (status === "FORFEITED_TO_INCOME") {
         totalForfeited += Number(g.depositIncomeRecognized || dep);
@@ -1254,6 +1261,7 @@ function AuditReportsContent() {
                   { key: "ALL", label: "બધી ડિપોઝિટ" },
                   { key: "HELD", label: "અનામત / બાકી (Held)" },
                   { key: "REFUNDED", label: "પરત કરેલ (Refunded)" },
+                  { key: "PARTIAL_DEDUCT_REFUND", label: "આંશિક કપાત + પરત (Partial)" },
                   { key: "FORFEITED_TO_INCOME", label: "આવકમાં જમા (Forfeited)" },
                   { key: "REVERSED_REFUND", label: "રિવર્સ રિફંડ (Reversed)" },
                 ].map((opt) => (
@@ -1362,6 +1370,10 @@ function AuditReportsContent() {
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                             ✅ પરત કરેલ (Refunded)
                           </span>
+                        ) : status === "PARTIAL_DEDUCT_REFUND" ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-900 border border-teal-300">
+                            ✂️ આંશિક કપાત + પરત
+                          </span>
                         ) : status === "FORFEITED_TO_INCOME" ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
                             🏛️ આવકમાં જમા (Forfeited)
@@ -1406,6 +1418,15 @@ function AuditReportsContent() {
                           <td className="p-2.5 text-right border-r border-slate-100 font-mono font-bold tabular-nums whitespace-nowrap">
                             {status === "REFUNDED" ? (
                               <span className="text-emerald-700">₹{settledAmount.toLocaleString("en-IN")}</span>
+                            ) : status === "PARTIAL_DEDUCT_REFUND" ? (
+                              <div className="space-y-0.5">
+                                <div className="text-emerald-700">
+                                  પરત: ₹{Number(g.depositRefundedAmount ?? 0).toLocaleString("en-IN")}
+                                </div>
+                                <div className="text-rose-700 text-[10px]">
+                                  કપાત: ₹{Number(g.depositIncomeRecognized ?? 0).toLocaleString("en-IN")}
+                                </div>
+                              </div>
                             ) : status === "FORFEITED_TO_INCOME" ? (
                               <span className="text-rose-700">₹{settledAmount.toLocaleString("en-IN")}</span>
                             ) : (
@@ -1423,21 +1444,27 @@ function AuditReportsContent() {
                             ) : (
                               <div className="space-y-1.5">
                                 {historyList.map((h: any, hIdx: number) => {
-                                  const dt = h.at
-                                    ? new Date(h.at).toLocaleDateString("en-GB", {
+                                  const rawDt = h.date || h.at || h.createdAt;
+                                  const dt = rawDt
+                                    ? new Date(rawDt).toLocaleDateString("en-GB", {
                                         day: "2-digit",
                                         month: "2-digit",
                                         year: "numeric",
                                       })
                                     : "-";
+                                  const rawAction = h.type || h.action || "";
                                   const actionTitle =
-                                    h.action === "REFUND"
-                                      ? "ડિપોઝિટ પરત"
-                                      : h.action === "FORFEIT"
-                                      ? "આવકમાં જમા"
-                                      : h.action === "REVERSE"
-                                      ? "રિફંડ રિવર્સ"
-                                      : h.action || "અપડેટ";
+                                    rawAction === "REFUND"
+                                      ? "↩️ ડિપોઝિટ પરત"
+                                      : rawAction === "PARTIAL_DEDUCT" || h.status === "PARTIAL_DEDUCT_REFUND"
+                                      ? "✂️ આંશિક કપાત + પરત"
+                                      : rawAction === "ADD_TO_INCOME" || rawAction === "FORFEIT"
+                                      ? "💰 આવકમાં જમા"
+                                      : rawAction === "REVERSE_TO_REFUND" || rawAction === "REVERSE"
+                                      ? "🔄 રિફંડ રિવર્સ"
+                                      : rawAction === "RESET"
+                                      ? "🛡️ અનામત રીસેટ"
+                                      : rawAction || "અપડેટ";
                                   return (
                                     <div
                                       key={hIdx}
@@ -1447,9 +1474,21 @@ function AuditReportsContent() {
                                         <span>{actionTitle}</span>
                                         <span className="font-mono text-slate-600">{dt}</span>
                                       </div>
+                                      {(h.type === "PARTIAL_DEDUCT" || h.status === "PARTIAL_DEDUCT_REFUND") && (
+                                        <div className="flex items-center justify-between gap-2 text-[10px] font-bold mt-0.5">
+                                          <span className="text-rose-700">
+                                            કપાત: ₹{Number(h.deductedAmount || 0).toLocaleString("en-IN")}
+                                          </span>
+                                          <span className="text-emerald-700">
+                                            પરત: ₹{Number(h.refundedAmount ?? h.amount ?? 0).toLocaleString("en-IN")}
+                                          </span>
+                                        </div>
+                                      )}
                                       <div className="flex items-center justify-between gap-2 text-[10px] text-slate-600 mt-0.5">
-                                        <span className="truncate">{h.remark || h.notes || "-"}</span>
-                                        {h.amount !== undefined && h.amount !== null && (
+                                        <span className="truncate">
+                                          {h.deductionReason || h.reverseRemark || h.notes || h.remark || "-"}
+                                        </span>
+                                        {h.amount !== undefined && h.amount !== null && h.type !== "PARTIAL_DEDUCT" && (
                                           <span className="font-mono font-bold text-slate-900 shrink-0">
                                             ₹{Number(h.amount).toLocaleString("en-IN")}
                                           </span>

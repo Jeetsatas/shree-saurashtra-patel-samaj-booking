@@ -421,14 +421,18 @@ export interface JamaEntry {
 export type DepositStatus =
   | "HELD"
   | "REFUNDED"
+  | "PARTIAL_DEDUCT_REFUND"
   | "FORFEITED_TO_INCOME"
   | "REVERSED_REFUND";
 
 export interface DepositLedgerEntry {
   id: string;
-  type: "COLLECTED" | "REFUND" | "ADD_TO_INCOME" | "REVERSE_TO_REFUND" | "RESET";
+  type: "COLLECTED" | "REFUND" | "PARTIAL_DEDUCT" | "ADD_TO_INCOME" | "REVERSE_TO_REFUND" | "RESET";
   status: DepositStatus;
   amount: number;
+  deductedAmount?: number;
+  refundedAmount?: number;
+  deductionReason?: string;
   date: string; // YYYY-MM-DD
   paymentMode?: string; // CASH_AT_OFFICE | UPI_BANK_TRANSFER | CHEQUE
   refNo?: string;
@@ -558,6 +562,16 @@ export function getDepositStatusInfo(status?: string | null) {
       badgeClass: "bg-blue-100 text-blue-900 border-blue-300",
       dotColor: "#2563eb",
       description: "કાર્યક્રમ પૂર્ણ થયા બાદ ડિપોઝિટ પાર્ટીને પરત કરી દીધેલ છે (આવક ગણાતી નથી).",
+    };
+  }
+  if (s === "PARTIAL_DEDUCT_REFUND") {
+    return {
+      status: "PARTIAL_DEDUCT_REFUND" as DepositStatus,
+      label: "✂️ આંશિક કપાત + બાકી પરત (Partial Deduct & Refund)",
+      shortLabel: "આંશિક કપાત & પરત",
+      badgeClass: "bg-teal-100 text-teal-950 border-teal-400 font-black",
+      dotColor: "#0d9488",
+      description: "ડિપોઝિટમાંથી નુકસાન/વધારાનો ખર્ચ કાપીને બાકીની રકમ પાર્ટીને પરત કરેલ છે.",
     };
   }
   if (s === "FORFEITED_TO_INCOME") {
@@ -1220,6 +1234,11 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
     if (g.depositStatus === "FORFEITED_TO_INCOME") {
       g.depositIncomeRecognized = Number(foundDepRecord?.incomeRecognized ?? g.deposit);
       g.depositRefundedAmount = 0;
+    } else if (g.depositStatus === "PARTIAL_DEDUCT_REFUND") {
+      g.depositIncomeRecognized = Number(foundDepRecord?.incomeRecognized ?? 0);
+      g.depositRefundedAmount = Number(
+        foundDepRecord?.refundedAmount ?? Math.max(0, g.deposit - g.depositIncomeRecognized)
+      );
     } else if (g.depositStatus === "REFUNDED" || g.depositStatus === "REVERSED_REFUND") {
       g.depositIncomeRecognized = 0;
       g.depositRefundedAmount = Number(foundDepRecord?.refundedAmount ?? g.deposit);

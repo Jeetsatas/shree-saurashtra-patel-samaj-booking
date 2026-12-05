@@ -94,6 +94,11 @@ export async function GET(req: NextRequest) {
       totalIncome += (g.effectiveIncome ?? g.totalWithDiscount);
       if (g.depositStatus === "REFUNDED" || g.depositStatus === "REVERSED_REFUND") {
         totalDepositsRefunded += (g.depositRefundedAmount || g.deposit);
+      } else if (g.depositStatus === "PARTIAL_DEDUCT_REFUND") {
+        const inc = Number(g.depositIncomeRecognized || 0);
+        const ref = Number(g.depositRefundedAmount ?? Math.max(0, g.deposit - inc));
+        totalDepositsForfeited += inc;
+        totalDepositsRefunded += ref;
       } else if (g.depositStatus === "FORFEITED_TO_INCOME") {
         totalDepositsForfeited += (g.depositIncomeRecognized || g.deposit);
       } else {
@@ -209,6 +214,8 @@ export async function GET(req: NextRequest) {
       let depIncome = 0;
       if (depStatus === "FORFEITED_TO_INCOME") {
         depIncome = bDep;
+      } else if (depStatus === "PARTIAL_DEDUCT_REFUND") {
+        depIncome = Number(depRecord?.incomeRecognized || 0);
       }
       const singleEffectiveIncome = bNet + depIncome;
 
