@@ -1448,17 +1448,15 @@ function BookingsManagementContent() {
   }, [hasEligibleCleaningFacility, customServicesAmount, autoServicesAmount]);
 
   const totalDepositAmount = useMemo(() => {
-    const uniqueFacilityIds = Array.from(new Set(bookingItems.map((it) => it.facilityId)));
-    const bookedFacs = uniqueFacilityIds.map((id) => facilities.find((f) => f.id === id)).filter(Boolean);
-    return Math.max(0, ...bookedFacs.map((fac) => Number(fac?.cautionDeposit || 0)));
-  }, [bookingItems, facilities]);
+    return 0;
+  }, []);
 
   const effectiveDeposit = useMemo(() => {
     if (customDeposit !== null && !isNaN(customDeposit)) {
       return Math.max(0, customDeposit);
     }
-    return totalDepositAmount;
-  }, [customDeposit, totalDepositAmount]);
+    return 0;
+  }, [customDeposit]);
 
   const finalTotalAmount = useMemo(() => {
     return Math.max(0, totalFacilityRent - totalDiscountAmount) + totalServicesAmount;
@@ -7318,13 +7316,13 @@ function BookingsManagementContent() {
                                 type="number"
                                 step="any"
                                 min="0"
-                                value={customDeposit !== null ? customDeposit : totalDepositAmount}
+                                value={customDeposit !== null ? customDeposit : ""}
                                 onChange={(e) => {
                                   const val = e.target.value;
-                                  setCustomDeposit(val === "" ? 0 : Number(val));
+                                  setCustomDeposit(val === "" ? null : Number(val));
                                 }}
                                 className="w-28 pl-6 pr-2 py-1 text-xs font-black bg-white border border-amber-400 rounded-lg text-amber-950 outline-none focus:ring-2 focus:ring-amber-500"
-                                placeholder="ડિપોઝિટ"
+                                placeholder="0"
                               />
                             </div>
                             {customDeposit !== null && (
