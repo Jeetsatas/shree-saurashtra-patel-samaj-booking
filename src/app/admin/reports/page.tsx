@@ -39,7 +39,7 @@ function AuditReportsContent() {
   const [selectedMonth, setSelectedMonth] = useState<string>("ALL");
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState(partyParam);
-  const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS" | "DEPOSIT_LEDGER" | "SUPPLEMENTARY" | "ARRANGER_PRINT">("PARTY_WISE");
+  const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS" | "DEPOSIT_LEDGER" | "SUPPLEMENTARY" | "ARRANGER_PRINT" | "AGM_REPORT">("PARTY_WISE");
   const [arrangerFromDate, setArrangerFromDate] = useState<string>("");
   const [arrangerToDate, setArrangerToDate] = useState<string>("");
   const [depositStatusFilter, setDepositStatusFilter] = useState<"ALL" | "HELD" | "REFUNDED" | "PARTIAL_DEDUCT_REFUND" | "FORFEITED_TO_INCOME" | "REVERSED_REFUND">("ALL");
@@ -182,6 +182,89 @@ function AuditReportsContent() {
     }
     return { totalAmount, paidAmount, pendingAmount };
   }, [supplementaryAuditRows]);
+
+  const agmSummary = useMemo(() => {
+    let weddingCount = 0;
+    let familyOtherCount = 0;
+    let supplementaryCount = 0;
+    let discountedPartiesCount = 0;
+    let totalDiscountGiven = 0;
+    let grossRent = 0;
+    let netBookingIncome = 0;
+    let depositIncomeAdded = 0;
+    let totalEffectiveIncome = 0;
+    let totalJama = 0;
+    let totalPending = 0;
+    let heldDeposit = 0;
+    let refundedDeposit = 0;
+    let settledParties = 0;
+
+    for (const g of filteredParties) {
+      const ev = String(g.eventType || "").toLowerCase();
+      if (ev.includes("supplementary") || ev.includes("temp")) {
+        supplementaryCount++;
+      } else if (ev.includes("wedding") || ev.includes("લગ્ન") || ev.includes("marriage")) {
+        weddingCount++;
+      } else {
+        familyOtherCount++;
+      }
+
+      const disc = Number(g.discountAmount || 0);
+      if (disc > 0) {
+        discountedPartiesCount++;
+        totalDiscountGiven += disc;
+      }
+
+      grossRent += Number(g.total || 0);
+      netBookingIncome += Number(g.totalWithDiscount ?? Math.max(0, Number(g.total || 0) - disc));
+      depositIncomeAdded += Number(g.depositIncomeRecognized || 0);
+      totalEffectiveIncome += Number(g.incomeAmount ?? g.effectiveIncome ?? g.totalWithDiscount ?? 0);
+      totalJama += Number(g.totalJama || 0);
+      totalPending += Number(g.netRemaining || 0);
+
+      const dStatus = g.depositStatus || "HELD";
+      const dep = Number(g.depositAmount ?? g.deposit ?? 0);
+      if (dStatus === "REFUNDED" || dStatus === "REVERSED_REFUND") {
+        refundedDeposit += Number(g.depositRefundedAmount || dep);
+      } else if (dStatus === "PARTIAL_DEDUCT_REFUND") {
+        refundedDeposit += Number(g.depositRefundedAmount || 0);
+      } else if (dStatus === "HELD") {
+        heldDeposit += dep;
+      }
+
+      if (g.paymentStatus === "PAID") settledParties++;
+    }
+
+    const eventGroups: Record<string, { count: number; income: number }> = {};
+    for (const g of filteredParties) {
+      const label = g.eventType || "અન્ય પ્રસંગ";
+      if (!eventGroups[label]) eventGroups[label] = { count: 0, income: 0 };
+      eventGroups[label].count += 1;
+      eventGroups[label].income += Number(g.incomeAmount ?? g.totalWithDiscount ?? 0);
+    }
+
+    return {
+      totalParties: filteredParties.length,
+      totalSlots: filteredBookings.length,
+      weddingCount,
+      familyOtherCount,
+      supplementaryCount,
+      discountedPartiesCount,
+      totalDiscountGiven,
+      grossRent,
+      netBookingIncome,
+      depositIncomeAdded,
+      totalEffectiveIncome,
+      totalJama,
+      totalPending,
+      heldDeposit,
+      refundedDeposit,
+      settledParties,
+      eventList: Object.entries(eventGroups)
+        .map(([name, val]) => ({ name, ...val }))
+        .sort((a, b) => b.count - a.count),
+    };
+  }, [filteredParties, filteredBookings]);
 
   const arrangerScheduleRows = useMemo(() => {
     const activeList = filteredBookings.filter((b: any) => b.status !== "CANCELLED");
@@ -540,7 +623,7 @@ function AuditReportsContent() {
       </div>
 
       {/* 6 TOP FINANCIAL KPI METRIC CARDS (FEATURING INCOME & DEPOSIT CLEARLY) */}
-      <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 ${activeLedgerTab === "ARRANGER_PRINT" ? "no-print" : ""}`}>
+      <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 ${activeLedgerTab === "ARRANGER_PRINT" || activeLedgerTab === "AGM_REPORT" ? "no-print" : ""}`}>
         {/* 1. Total Booking Income (Revenue from bookings) */}
         <div className="bg-white p-3.5 rounded-2xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50/50 via-white to-white shadow-2xs">
           <div className="text-[11px] font-black text-emerald-900 uppercase tracking-wide flex items-center justify-between">
@@ -771,7 +854,7 @@ function AuditReportsContent() {
             </h3>
 
             {/* TAB SWITCHER: Party-Wise vs Single Slots */}
-            <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-bold">
+            <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold gap-1">
               <button
                 type="button"
                 onClick={() => setActiveLedgerTab("PARTY_WISE")}
@@ -834,6 +917,19 @@ function AuditReportsContent() {
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>વ્યવસ્થાપક પ્રિન્ટ ({arrangerScheduleRows.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveLedgerTab("AGM_REPORT")}
+                className={`px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                  activeLedgerTab === "AGM_REPORT"
+                    ? "bg-red-800 text-white shadow-2xs border border-red-900"
+                    : "text-red-900 bg-red-50/70 hover:bg-red-100"
+                }`}
+              >
+                <Building className="w-3.5 h-3.5" />
+                <span>વાર્ષિક અહેવાલ (AGM)</span>
               </button>
             </div>
           </div>
@@ -1823,6 +1919,221 @@ function AuditReportsContent() {
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {/* VIEW 6: 1-PAGE PRINTABLE ANNUAL TRUST REPORT CARD (AGM REPORT) */}
+        {activeLedgerTab === "AGM_REPORT" && (
+          <div className="p-4 sm:p-6 print:p-0 space-y-4">
+            {/* Top Action Bar (No Print) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-red-50/70 border border-red-200 rounded-xl p-3.5 no-print">
+              <div>
+                <div className="text-xs font-black text-red-950">
+                  🏛️ વાર્ષિક સાધારણ સભા (AGM) — ૧-પેજ પ્રગતિ પત્રક
+                </div>
+                <p className="text-[11px] text-red-800 mt-0.5">
+                  સાધારણ સભામાં રજૂ કરવા માટે કુલ પ્રસંગો, સમાજ રાહત અને વહીવટી હિસાબનો સંપૂર્ણ ૧-પેજ સારાંશ (ઉપરથી વર્ષ/મહિનો બદલી શકો છો).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white text-xs font-black flex items-center gap-2 shadow-sm cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>૧-પેજ AGM અહેવાલ પ્રિન્ટ કરો</span>
+              </button>
+            </div>
+
+            {/* 1-Page Report Card Body */}
+            <div className="bg-white border-2 border-red-900/80 rounded-2xl print:rounded-none p-5 sm:p-7 space-y-5 shadow-sm print:shadow-none">
+              {/* Royal Banner Header */}
+              <div className="text-center border-b-2 border-red-800 pb-3 space-y-1">
+                <div className="text-[11px] font-bold text-amber-800 tracking-wider">
+                  ॥ શ્રી ગણેશાય નમઃ ॥ • ॥ શ્રી ખોડિયાર કૃપા ॥
+                </div>
+                <h2 className="text-xl sm:text-2xl font-black text-red-950">
+                  શ્રી સૌરાષ્ટ્ર પટેલ સમાજ, નિકોલ - નરોડા, અમદાવાદ
+                </h2>
+                <div className="text-xs font-extrabold text-slate-700">
+                  વાર્ષિક સાધારણ સભા (AGM) — વહીવટી અને સેવા પ્રગતિ પત્રક (Annual Trust Report Card)
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] font-bold text-slate-600 pt-1">
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-950">
+                    સમયગાળો: {selectedYear === "ALL" ? "સમગ્ર હિસાબ (All Years)" : `વર્ષ ${selectedYear}`}
+                    {selectedMonth !== "ALL" ? ` • મહિનો ${selectedMonth}` : ""}
+                  </span>
+                  <span>રજી. નં: E/15894/Ahmedabad (Public Charitable Trust)</span>
+                </div>
+              </div>
+
+              {/* 4 Headline KPI Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200">
+                  <div className="text-[11px] font-bold text-blue-900">૧. કુલ પરિવારો / પ્રસંગો</div>
+                  <div className="text-2xl font-black text-blue-950 font-mono mt-0.5">
+                    {agmSummary.totalParties}
+                  </div>
+                  <div className="text-[10px] font-bold text-blue-800 mt-0.5">
+                    {agmSummary.totalSlots} સુવિધા બુકિંગ સ્લોટ્સ
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-300">
+                  <div className="text-[11px] font-bold text-amber-900">૨. લગ્ન અને અન્ય પ્રસંગો</div>
+                  <div className="text-2xl font-black text-amber-950 font-mono mt-0.5">
+                    {agmSummary.weddingCount} <span className="text-xs font-bold">લગ્ન</span>
+                  </div>
+                  <div className="text-[10px] font-bold text-amber-800 mt-0.5">
+                    {agmSummary.familyOtherCount} કૌટુંબિક • {agmSummary.supplementaryCount} સપ્લીમેન્ટરી
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-300">
+                  <div className="text-[11px] font-bold text-emerald-900">૩. સમાજ રાહત (Discount)</div>
+                  <div className="text-2xl font-black text-emerald-950 font-mono mt-0.5">
+                    ₹{agmSummary.totalDiscountGiven.toLocaleString("en-IN")}
+                  </div>
+                  <div className="text-[10px] font-bold text-emerald-800 mt-0.5">
+                    {agmSummary.discountedPartiesCount} પરિવારોને રાહત અપાઈ
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-red-50/80 border border-red-300">
+                  <div className="text-[11px] font-bold text-red-900">૪. કુલ ટ્રસ્ટ આવક (Income)</div>
+                  <div className="text-2xl font-black text-red-950 font-mono mt-0.5">
+                    ₹{agmSummary.totalEffectiveIncome.toLocaleString("en-IN")}
+                  </div>
+                  <div className="text-[10px] font-bold text-red-800 mt-0.5">
+                    {agmSummary.settledParties} / {agmSummary.totalParties} પાર્ટી પૂર્ણ ચુકતે
+                  </div>
+                </div>
+              </div>
+
+              {/* 2-Column Compact Executive Tables */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                {/* Left: Financial & Deposit Summary */}
+                <div className="border border-slate-300 rounded-xl overflow-hidden">
+                  <div className="bg-slate-100 px-3.5 py-2 border-b border-slate-300 font-black text-slate-900">
+                    💰 નાણાકીય અને ડિપોઝિટ વહીવટ સારાંશ
+                  </div>
+                  <table className="w-full text-xs">
+                    <tbody className="divide-y divide-slate-200">
+                      <tr>
+                        <td className="p-2.5 font-semibold text-slate-700">કુલ મૂળ સુવિધા ભાડું (Gross Rent)</td>
+                        <td className="p-2.5 text-right font-mono font-bold text-slate-900">
+                          ₹{agmSummary.grossRent.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-semibold text-emerald-800">
+                          બાદ: ટ્રસ્ટી / દાતા / સમાજ રાહત ({agmSummary.discountedPartiesCount} પરિવાર)
+                        </td>
+                        <td className="p-2.5 text-right font-mono font-bold text-emerald-700">
+                          - ₹{agmSummary.totalDiscountGiven.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr className="bg-slate-50">
+                        <td className="p-2.5 font-bold text-slate-900">ચોખ્ખી બુકિંગ આવક</td>
+                        <td className="p-2.5 text-right font-mono font-black text-slate-900">
+                          ₹{agmSummary.netBookingIncome.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-semibold text-slate-700">
+                          વત્તા: ડિપોઝિટ કપાત / બિન-દાવો આવક
+                        </td>
+                        <td className="p-2.5 text-right font-mono font-bold text-slate-900">
+                          + ₹{agmSummary.depositIncomeAdded.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr className="bg-emerald-50 font-black">
+                        <td className="p-2.5 text-emerald-950">કુલ ટ્રસ્ટ આવક (Total Trust Income)</td>
+                        <td className="p-2.5 text-right font-mono text-emerald-950">
+                          ₹{agmSummary.totalEffectiveIncome.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-semibold text-slate-700">કુલ જમા મળેલ રકમ (Total Jama)</td>
+                        <td className="p-2.5 text-right font-mono font-bold text-blue-800">
+                          ₹{agmSummary.totalJama.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-semibold text-slate-700">પાર્ટીઓ પાસે વસૂલવાપાત્ર બાકી</td>
+                        <td className="p-2.5 text-right font-mono font-bold text-rose-700">
+                          ₹{agmSummary.totalPending.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr className="bg-amber-50/70">
+                        <td className="p-2.5 font-semibold text-amber-950">
+                          ડિપોઝિટ: હાલ અનામત / પાર્ટીને પરત
+                        </td>
+                        <td className="p-2.5 text-right font-mono font-bold text-amber-950">
+                          અનામત ₹{agmSummary.heldDeposit.toLocaleString("en-IN")} • પરત ₹{agmSummary.refundedDeposit.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Right: Facility Utilization & Event Types */}
+                <div className="space-y-4">
+                  <div className="border border-slate-300 rounded-xl overflow-hidden">
+                    <div className="bg-slate-100 px-3.5 py-2 border-b border-slate-300 font-black text-slate-900">
+                      🏢 સુવિધા-વાઇઝ ઉપયોગ અને આવક હિસ્સો
+                    </div>
+                    <table className="w-full text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600">
+                        <tr>
+                          <th className="p-2 text-left">સુવિધા (Facility)</th>
+                          <th className="p-2 text-center">બુકિંગ્સ</th>
+                          <th className="p-2 text-right">આવક (₹)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {(data?.facilityBreakdown || []).map((fac: any) => (
+                          <tr key={fac.id || fac.name}>
+                            <td className="p-2 font-bold text-slate-800">{fac.name}</td>
+                            <td className="p-2 text-center font-mono text-slate-700">
+                              {fac.bookingsCount || 0} ({fac.sharePercent || 0}%)
+                            </td>
+                            <td className="p-2 text-right font-mono font-bold text-slate-900">
+                              ₹{Number(fac.revenue || 0).toLocaleString("en-IN")}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {agmSummary.eventList.length > 0 && (
+                    <div className="border border-slate-300 rounded-xl overflow-hidden">
+                      <div className="bg-slate-100 px-3.5 py-2 border-b border-slate-300 font-black text-slate-900">
+                        🎉 પ્રસંગ પ્રકાર મુજબ સંખ્યા
+                      </div>
+                      <div className="p-2.5 flex flex-wrap gap-2">
+                        {agmSummary.eventList.map((ev) => (
+                          <div
+                            key={ev.name}
+                            className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800"
+                          >
+                            <span>{ev.name}:</span>{" "}
+                            <span className="font-mono text-red-800">{ev.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Footer Statement */}
+              <div className="text-[11px] text-slate-600 text-center border-t border-dashed border-slate-300 pt-3">
+                આ અહેવાલ શ્રી સૌરાષ્ટ્ર પટેલ સમાજની સત્તાવાર ડિજિટલ બુકિંગ અને ઓડિટ સિસ્ટમમાંથી તા.{" "}
+                {new Date().toLocaleDateString("en-GB")} ના રોજ જનરેટ કરવામાં આવેલ છે.
+              </div>
             </div>
           </div>
         )}
