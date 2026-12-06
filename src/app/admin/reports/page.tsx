@@ -1927,7 +1927,7 @@ function AuditReportsContent() {
             </div>
 
             {/* Clean Arranger Table: Date, Name, Mobile, Facility, Prasang */}
-            <div className="overflow-x-auto border border-slate-400 rounded-xl print:rounded-none">
+            <div className="overflow-x-auto print:overflow-visible border border-slate-400 rounded-xl print:rounded-none">
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="bg-slate-100 border-b-2 border-slate-400 text-[11px] font-black text-slate-900">
                   <tr>
@@ -1957,7 +1957,7 @@ function AuditReportsContent() {
                         weekday: "long",
                       });
                       return (
-                        <tr key={`${row.dateStr}-${idx}`} className="align-top hover:bg-slate-50/70">
+                        <tr key={`${row.dateStr}-${idx}`} className="align-top hover:bg-slate-50/70 print:break-inside-avoid">
                           <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold text-slate-600">
                             {idx + 1}
                           </td>

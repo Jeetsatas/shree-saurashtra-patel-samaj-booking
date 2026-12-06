@@ -179,9 +179,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   };
 
   return (
-    <div className="admin-shell min-h-screen flex flex-col bg-slate-100 text-slate-800">
+    <div className="admin-shell min-h-screen flex flex-col bg-slate-100 text-slate-800 print:bg-white print:min-h-0">
       {/* Admin Top Navigation - Sleek Transparent Floating Header */}
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/90 shadow-2xs transition-all text-slate-800">
+      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/90 shadow-2xs transition-all text-slate-800 print:hidden no-print">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 flex items-center justify-between h-14 sm:h-16">
           {/* Logo / Brand */}
           <div className="flex items-center space-x-2.5 sm:space-x-3">
@@ -639,7 +639,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </header>
 
       {/* Admin Body Content with safe-padding for mobile bottom navigation */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-5 lg:p-8 pb-24 lg:pb-8">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-5 lg:p-8 pb-24 lg:pb-8 print:p-0 print:max-w-none">
         <SWRConfig
           value={{
             fetcher: swrAdminFetcher,
@@ -654,7 +654,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </main>
 
       {/* Native-Style Mobile Bottom Navigation Bar (Phone & iPod & Tablet) */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-2 pt-1.5 pb-safe flex items-center justify-around shadow-lg">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-2 pt-1.5 pb-safe flex items-center justify-around shadow-lg print:hidden no-print">
         {isSuper ? (
           <>
             <Link
