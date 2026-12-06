@@ -42,6 +42,14 @@ function AuditReportsContent() {
   const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS" | "DEPOSIT_LEDGER" | "SUPPLEMENTARY" | "ARRANGER_PRINT" | "AGM_REPORT">("PARTY_WISE");
   const [arrangerFromDate, setArrangerFromDate] = useState<string>("");
   const [arrangerToDate, setArrangerToDate] = useState<string>("");
+  const [agmPeriodMode, setAgmPeriodMode] = useState<"ALL" | "FY" | "CUSTOM">("FY");
+  const [agmFyStartYear, setAgmFyStartYear] = useState<number>(() => {
+    const now = new Date();
+    // Indian Financial Year starts April 1: Jan-Mar belong to previous FY start year
+    return now.getMonth() < 3 ? now.getFullYear() - 1 : now.getFullYear();
+  });
+  const [agmFromDate, setAgmFromDate] = useState<string>("");
+  const [agmToDate, setAgmToDate] = useState<string>("");
   const [depositStatusFilter, setDepositStatusFilter] = useState<"ALL" | "HELD" | "REFUNDED" | "PARTIAL_DEDUCT_REFUND" | "FORFEITED_TO_INCOME" | "REVERSED_REFUND">("ALL");
 
   const auditUrl = useMemo(() => {
@@ -183,7 +191,53 @@ function AuditReportsContent() {
     return { totalAmount, paidAmount, pendingAmount };
   }, [supplementaryAuditRows]);
 
+  const agmDateBounds = useMemo(() => {
+    if (agmPeriodMode === "FY") {
+      return {
+        from: `${agmFyStartYear}-04-01`,
+        to: `${agmFyStartYear + 1}-03-31`,
+      };
+    }
+    if (agmPeriodMode === "CUSTOM") {
+      return {
+        from: agmFromDate || "",
+        to: agmToDate || "",
+      };
+    }
+    return { from: "", to: "" };
+  }, [agmPeriodMode, agmFyStartYear, agmFromDate, agmToDate]);
+
+  const agmAvailableFys = useMemo(() => {
+    const fySet = new Set<number>([2024, 2025, 2026, 2027]);
+    for (const b of data?.bookings || []) {
+      const dt = new Date(b.startDate);
+      if (isNaN(dt.getTime())) continue;
+      const fy = dt.getMonth() < 3 ? dt.getFullYear() - 1 : dt.getFullYear();
+      if (fy >= 2020 && fy <= 2035) fySet.add(fy);
+    }
+    return Array.from(fySet).sort((a, b) => b - a);
+  }, [data]);
+
   const agmSummary = useMemo(() => {
+    const { from, to } = agmDateBounds;
+    const inRangeDateStr = (dInput: any) => {
+      if (!from && !to) return true;
+      if (!dInput) return false;
+      const dt = new Date(dInput);
+      if (isNaN(dt.getTime())) return false;
+      const ds = dt.toISOString().split("T")[0];
+      if (from && ds < from) return false;
+      if (to && ds > to) return false;
+      return true;
+    };
+
+    const scopedParties = filteredParties.filter((g: any) =>
+      inRangeDateStr(g.dateRange?.startDate || g.bookings?.[0]?.startDate)
+    );
+    const scopedBookings = filteredBookings.filter((b: any) =>
+      inRangeDateStr(b.startDate)
+    );
+
     let weddingCount = 0;
     let familyOtherCount = 0;
     let supplementaryCount = 0;
@@ -199,7 +253,7 @@ function AuditReportsContent() {
     let refundedDeposit = 0;
     let settledParties = 0;
 
-    for (const g of filteredParties) {
+    for (const g of scopedParties) {
       const ev = String(g.eventType || "").toLowerCase();
       if (ev.includes("supplementary") || ev.includes("temp")) {
         supplementaryCount++;
@@ -236,16 +290,35 @@ function AuditReportsContent() {
     }
 
     const eventGroups: Record<string, { count: number; income: number }> = {};
-    for (const g of filteredParties) {
+    for (const g of scopedParties) {
       const label = g.eventType || "અન્ય પ્રસંગ";
       if (!eventGroups[label]) eventGroups[label] = { count: 0, income: 0 };
       eventGroups[label].count += 1;
       eventGroups[label].income += Number(g.incomeAmount ?? g.totalWithDiscount ?? 0);
     }
 
+    const facMap: Record<string, { id: string; name: string; bookingsCount: number; revenue: number }> = {};
+    for (const b of scopedBookings) {
+      if (b.status === "CANCELLED") continue;
+      const fid = b.facilityId || b.facility?.id || b.facility?.name || "other";
+      const fname = b.facility?.name || "-";
+      if (!facMap[fid]) {
+        facMap[fid] = { id: fid, name: fname, bookingsCount: 0, revenue: 0 };
+      }
+      facMap[fid].bookingsCount += 1;
+      facMap[fid].revenue += Number(b.netAmount ?? b.totalAmount ?? 0);
+    }
+    const facTotalRev = Object.values(facMap).reduce((s, f) => s + f.revenue, 0);
+    const facilityList = Object.values(facMap)
+      .map((f) => ({
+        ...f,
+        sharePercent: facTotalRev > 0 ? Math.round((f.revenue / facTotalRev) * 100) : 0,
+      }))
+      .sort((a, b) => b.revenue - a.revenue);
+
     return {
-      totalParties: filteredParties.length,
-      totalSlots: filteredBookings.length,
+      totalParties: scopedParties.length,
+      totalSlots: scopedBookings.length,
       weddingCount,
       familyOtherCount,
       supplementaryCount,
@@ -260,11 +333,12 @@ function AuditReportsContent() {
       heldDeposit,
       refundedDeposit,
       settledParties,
+      facilityList,
       eventList: Object.entries(eventGroups)
         .map(([name, val]) => ({ name, ...val }))
         .sort((a, b) => b.count - a.count),
     };
-  }, [filteredParties, filteredBookings]);
+  }, [filteredParties, filteredBookings, agmDateBounds]);
 
   const arrangerScheduleRows = useMemo(() => {
     const activeList = filteredBookings.filter((b: any) => b.status !== "CANCELLED");
@@ -921,7 +995,11 @@ function AuditReportsContent() {
 
               <button
                 type="button"
-                onClick={() => setActiveLedgerTab("AGM_REPORT")}
+                onClick={() => {
+                  setActiveLedgerTab("AGM_REPORT");
+                  if (selectedYear !== "ALL") setSelectedYear("ALL");
+                  if (selectedMonth !== "ALL") setSelectedMonth("ALL");
+                }}
                 className={`px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                   activeLedgerTab === "AGM_REPORT"
                     ? "bg-red-800 text-white shadow-2xs border border-red-900"
@@ -1926,24 +2004,120 @@ function AuditReportsContent() {
         {/* VIEW 6: 1-PAGE PRINTABLE ANNUAL TRUST REPORT CARD (AGM REPORT) */}
         {activeLedgerTab === "AGM_REPORT" && (
           <div className="p-4 sm:p-6 print:p-0 space-y-4">
-            {/* Top Action Bar (No Print) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-red-50/70 border border-red-200 rounded-xl p-3.5 no-print">
-              <div>
-                <div className="text-xs font-black text-red-950">
-                  🏛️ વાર્ષિક સાધારણ સભા (AGM) — ૧-પેજ પ્રગતિ પત્રક
+            {/* Top Action Bar with Financial Year (FY) & Date Range Filter (No Print) */}
+            <div className="space-y-3 bg-red-50/70 border border-red-200 rounded-xl p-3.5 no-print">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-black text-red-950">
+                    🏛️ વાર્ષિક સાધારણ સભા (AGM) — ૧-પેજ પ્રગતિ પત્રક
+                  </div>
+                  <p className="text-[11px] text-red-800 mt-0.5">
+                    નાણાકીય વર્ષ (1 એપ્રિલ થી 31 માર્ચ) અથવા તારીખ રેન્જ પસંદ કરીને ૧-પેજ અહેવાલ પ્રિન્ટ કરો.
+                  </p>
                 </div>
-                <p className="text-[11px] text-red-800 mt-0.5">
-                  સાધારણ સભામાં રજૂ કરવા માટે કુલ પ્રસંગો, સમાજ રાહત અને વહીવટી હિસાબનો સંપૂર્ણ ૧-પેજ સારાંશ (ઉપરથી વર્ષ/મહિનો બદલી શકો છો).
-                </p>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white text-xs font-black flex items-center gap-2 shadow-sm cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>૧-પેજ AGM અહેવાલ પ્રિન્ટ કરો</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white text-xs font-black flex items-center gap-2 shadow-sm cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                <span>૧-પેજ AGM અહેવાલ પ્રિન્ટ કરો</span>
-              </button>
+
+              {/* FY Selector + Date Range Controls */}
+              <div className="flex flex-wrap items-end gap-3 pt-2 border-t border-red-200/80 text-xs">
+                <div className="inline-flex items-center bg-white p-1 rounded-xl border border-red-200 font-bold gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAgmPeriodMode("FY");
+                      if (selectedYear !== "ALL") setSelectedYear("ALL");
+                      if (selectedMonth !== "ALL") setSelectedMonth("ALL");
+                    }}
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                      agmPeriodMode === "FY"
+                        ? "bg-red-800 text-white"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    નાણાકીય વર્ષ (FY)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAgmPeriodMode("CUSTOM");
+                      if (selectedYear !== "ALL") setSelectedYear("ALL");
+                      if (selectedMonth !== "ALL") setSelectedMonth("ALL");
+                    }}
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                      agmPeriodMode === "CUSTOM"
+                        ? "bg-red-800 text-white"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    તારીખ રેન્જ (Date Wise)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAgmPeriodMode("ALL")}
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                      agmPeriodMode === "ALL"
+                        ? "bg-red-800 text-white"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    સમગ્ર હિસાબ (All)
+                  </button>
+                </div>
+
+                {agmPeriodMode === "FY" && (
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-red-950">FY પસંદ કરો:</span>
+                    <select
+                      value={agmFyStartYear}
+                      onChange={(e) => {
+                        setAgmFyStartYear(Number(e.target.value));
+                        if (selectedYear !== "ALL") setSelectedYear("ALL");
+                        if (selectedMonth !== "ALL") setSelectedMonth("ALL");
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-white border border-red-300 font-black text-slate-900 focus:outline-none cursor-pointer"
+                    >
+                      {agmAvailableFys.map((fy) => {
+                        const shortNext = String(fy + 1).slice(-2);
+                        return (
+                          <option key={fy} value={fy}>
+                            FY {String(fy).slice(-2)}-{shortNext} (01 Apr {fy} – 31 Mar {fy + 1})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                )}
+
+                {agmPeriodMode === "CUSTOM" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-600 block">તારીખ થી:</span>
+                      <input
+                        type="date"
+                        value={agmFromDate}
+                        onChange={(e) => setAgmFromDate(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-red-300 font-bold text-slate-800"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-600 block">તારીખ સુધી:</span>
+                      <input
+                        type="date"
+                        value={agmToDate}
+                        onChange={(e) => setAgmToDate(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-red-300 font-bold text-slate-800"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* 1-Page Report Card Body */}
@@ -1961,8 +2135,11 @@ function AuditReportsContent() {
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] font-bold text-slate-600 pt-1">
                   <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-950">
-                    સમયગાળો: {selectedYear === "ALL" ? "સમગ્ર હિસાબ (All Years)" : `વર્ષ ${selectedYear}`}
-                    {selectedMonth !== "ALL" ? ` • મહિનો ${selectedMonth}` : ""}
+                    {agmPeriodMode === "FY"
+                      ? `નાણાકીય વર્ષ: FY ${String(agmFyStartYear).slice(-2)}-${String(agmFyStartYear + 1).slice(-2)} (01/04/${agmFyStartYear} થી 31/03/${agmFyStartYear + 1})`
+                      : agmPeriodMode === "CUSTOM"
+                      ? `સમયગાળો: ${agmFromDate ? new Date(agmFromDate + "T00:00:00").toLocaleDateString("en-GB") : "શરૂઆતથી"} થી ${agmToDate ? new Date(agmToDate + "T00:00:00").toLocaleDateString("en-GB") : "આજ સુધી"}`
+                      : "સમયગાળો: સમગ્ર હિસાબ (All Years)"}
                   </span>
                   <span>રજી. નં: E/15894/Ahmedabad (Public Charitable Trust)</span>
                 </div>
@@ -2093,7 +2270,7 @@ function AuditReportsContent() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200">
-                        {(data?.facilityBreakdown || []).map((fac: any) => (
+                        {agmSummary.facilityList.map((fac: any) => (
                           <tr key={fac.id || fac.name}>
                             <td className="p-2 font-bold text-slate-800">{fac.name}</td>
                             <td className="p-2 text-center font-mono text-slate-700">
