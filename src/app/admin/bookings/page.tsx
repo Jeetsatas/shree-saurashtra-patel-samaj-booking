@@ -47,6 +47,10 @@ import {
   getBookingCleaningStatus,
   generateDynamicWhatsAppMessage,
   getWhatsAppHref,
+  getCleanNotesWithoutTags,
+  parseJamaEntries,
+  parseDepositRecord,
+  updateBookingNotesWithTags,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -2033,7 +2037,7 @@ function BookingsManagementContent() {
       totalAmount: bTotalAmt,
       startDate: bStart,
       slot: b.slot || WHOLE_DAY_SLOT_LABEL,
-      notes: b.notes || "",
+      notes: getCleanNotesWithoutTags(b.notes),
       paymentStatus: b.paymentStatus || "PENDING",
       paymentMethod: b.paymentMethod || "CASH_AT_OFFICE",
       paymentRefNo: b.paymentRefNo || "",
@@ -2151,6 +2155,7 @@ function BookingsManagementContent() {
     if (editTrusteeType) {
       if (!editSelectedTrustee) {
         setEditError("કૃપા કરીને ટ્રસ્ટી અથવા રૂમ દાતાનું નામ પસંદ કરો.");
+        setSavingEdit(false);
         return;
       }
       if (editTrusteeType === "TRUSTEE_REF") {
@@ -2164,6 +2169,7 @@ function BookingsManagementContent() {
           setEditError(
             `🚫 ટ્રસ્ટી રેફરન્સ મર્યાદા પૂર્ણ: ${stripHonorificPrefix(editSelectedTrustee.nameGu || editSelectedTrustee.nameEn)} ના વર્ષ ${editEventYear} ના ${refCheck.usedCount}/${refCheck.limit} રેફરન્સ પૂર્ણ થઈ ગયા છે.`
           );
+          setSavingEdit(false);
           return;
         }
       }
@@ -2178,6 +2184,12 @@ function BookingsManagementContent() {
     } else {
       finalEditNotes = setTrusteeRefInNotes(finalEditNotes, null);
     }
+
+    // Preserve existing Jama Entries & Deposit Record tags silently without showing them in Admin Notes input
+    finalEditNotes = updateBookingNotesWithTags(finalEditNotes, {
+      jamaEntries: parseJamaEntries(editingBooking.notes),
+      depositRecord: parseDepositRecord(editingBooking.notes),
+    });
 
     const targetEditFac = facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility;
     const isEligibleForCleaning = isCleaningServiceEligibleFacility(targetEditFac);
