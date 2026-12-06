@@ -152,6 +152,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isManagementRoute = [
     "/admin",
     "/admin/payments",
+    "/admin/trustees",
     "/admin/facilities",
     "/admin/discounts",
     "/admin/activity",
@@ -325,6 +326,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                           <div>
                             <div className="font-bold">ઓડિટ અને એનાલિટિક્સ (Audit Reports)</div>
                             <div className="text-[10px] text-slate-400">CA Audit, Tally CSV અને આવક ચાર્ટ</div>
+                          </div>
+                        </Link>
+                        <Link
+                          href="/admin/trustees"
+                          onClick={() => setTrustMenuOpen(false)}
+                          className="flex items-center px-3.5 py-2 text-slate-700 hover:bg-amber-50 hover:text-amber-800 transition"
+                        >
+                          <Shield className="w-4 h-4 mr-2.5 text-amber-600" />
+                          <div>
+                            <div className="font-bold">ટ્રસ્ટી CRM (Trustee CRM)</div>
+                            <div className="text-[10px] text-slate-400">૫૯૪ ટ્રસ્ટી, ⭐ મુખ્ય ટ્રસ્ટી & ૩ રેફરન્સ ટ્રેકિંગ</div>
                           </div>
                         </Link>
                         <Link
@@ -543,6 +555,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   >
                     <BarChart3 className="w-4 h-4 mr-3 text-blue-600" />
                     <span>ઓડિટ અને એનાલિટિક્સ (Audit Reports)</span>
+                  </Link>
+                  <Link
+                    href="/admin/trustees"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center px-3.5 py-2.5 rounded-xl text-sm text-slate-700 hover:bg-amber-50 min-h-[44px]"
+                  >
+                    <Shield className="w-4 h-4 mr-3 text-amber-600" />
+                    <span>ટ્રસ્ટી CRM (Trustee CRM)</span>
                   </Link>
                   <Link
                     href="/admin/facilities"

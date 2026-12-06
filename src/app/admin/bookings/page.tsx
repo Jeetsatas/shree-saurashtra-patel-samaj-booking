@@ -4,6 +4,17 @@ import React, { useState, useEffect, useRef, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
+import TrusteePicker from "@/components/TrusteePicker";
+import {
+  TrusteeDiscountType,
+  TrusteeMasterItem,
+  TrusteeRefMeta,
+  checkTrusteeRefLimit,
+  classifyDiscountCategory,
+  parseTrusteeRefFromNotes,
+  setTrusteeRefInNotes,
+  stripHonorificPrefix,
+} from "@/lib/trusteeUtils";
 import { fetchAdminJson, getAdminCachedData, clearAdminClientCache, notifyBookingsUpdated, swrAdminFetcher } from "@/lib/admin-client-cache";
 import {
   doSlotsOverlap,
@@ -177,6 +188,9 @@ function BookingsManagementContent() {
   const [formData, setFormData] = useState(initialBookingFormData);
   const [customDeposit, setCustomDeposit] = useState<number | null>(null);
   const [customServicesAmount, setCustomServicesAmount] = useState<number | null>(null);
+  const [selectedTrustee, setSelectedTrustee] = useState<TrusteeMasterItem | null>(null);
+  const [editTrusteeType, setEditTrusteeType] = useState<"" | TrusteeDiscountType>("");
+  const [editSelectedTrustee, setEditSelectedTrustee] = useState<TrusteeMasterItem | null>(null);
 
   // Supplementary Booking (Temp / Free-Slot Manual Entry) States
   const [newBookingMode, setNewBookingMode] = useState<"REGULAR" | "SUPPLEMENTARY">("REGULAR");
@@ -424,6 +438,7 @@ function BookingsManagementContent() {
     setDateCopySuccess(false);
     setCustomDeposit(null);
     setCustomServicesAmount(null);
+    setSelectedTrustee(null);
     setGroundHallAc("NON_AC");
     setDateGroundHallAcMap({});
     setApplicantCategory("SAMAJ");
@@ -472,6 +487,7 @@ function BookingsManagementContent() {
     setDateCopySuccess(false);
     setCustomDeposit(null);
     setCustomServicesAmount(null);
+    setSelectedTrustee(null);
     setCustomServicesAmount(null);
     setApplicantCategory("SAMAJ");
     setDateGroundHallSubOptionMap({});
@@ -1228,6 +1244,7 @@ function BookingsManagementContent() {
   };
 
   const handleDiscountChange = (code: string) => {
+    setSelectedTrustee(null);
     if (code === "NONE") {
       setFormData((prev) => ({
         ...prev,
@@ -1784,6 +1801,44 @@ function BookingsManagementContent() {
       };
     });
 
+    const createDiscountTrusteeMode = classifyDiscountCategory(
+      formData.discountCode,
+      discounts.find((d) => d.code === formData.discountCode)?.name || null
+    );
+    const createEventYear = bookingItems[0]?.startDate
+      ? new Date(bookingItems[0].startDate).getFullYear()
+      : new Date().getFullYear();
+
+    let finalNotesWithTrustee = formData.notes;
+    if (createDiscountTrusteeMode !== "OTHER") {
+      if (!selectedTrustee) {
+        setCreateError(
+          createDiscountTrusteeMode === "ROOM_DONOR"
+            ? "કૃપા કરીને રૂમ દાતાનું નામ પસંદ કરો."
+            : "કૃપા કરીને ટ્રસ્ટીનું નામ પસંદ કરો."
+        );
+        return;
+      }
+      if (createDiscountTrusteeMode === "TRUSTEE_REF") {
+        const refCheck = checkTrusteeRefLimit(bookings, selectedTrustee.id, createEventYear);
+        if (!refCheck.allowed) {
+          setCreateError(
+            `🚫 ટ્રસ્ટી રેફરન્સ મર્યાદા પૂર્ણ: ${stripHonorificPrefix(selectedTrustee.nameGu || selectedTrustee.nameEn)} ના વર્ષ ${createEventYear} ના ${refCheck.usedCount}/${refCheck.limit} રેફરન્સ ડિસ્કાઉન્ટ વપરાઈ ગયા છે. ૪થી વખત રેફરન્સ ડિસ્કાઉન્ટ આપી શકાશે નહીં.`
+          );
+          return;
+        }
+      }
+      const meta: TrusteeRefMeta = {
+        trusteeId: selectedTrustee.id,
+        trusteeName: stripHonorificPrefix(selectedTrustee.nameGu || selectedTrustee.nameEn),
+        trusteeNo: selectedTrustee.trusteeNo || undefined,
+        roomNo: selectedTrustee.roomNo || undefined,
+        isMukhya: selectedTrustee.isMukhya,
+        discountType: createDiscountTrusteeMode,
+      };
+      finalNotesWithTrustee = setTrusteeRefInNotes(formData.notes, meta);
+    }
+
     const selectedServiceObjs = preparedItems.flatMap((it) => it.selectedServices || []);
 
     try {
@@ -1811,7 +1866,7 @@ function BookingsManagementContent() {
           paymentStatus: formData.paymentStatus || "PENDING",
           paymentMethod: formData.paymentMethod || "CASH_AT_OFFICE",
           paymentRefNo: formData.paymentRefNo,
-          notes: formData.notes,
+          notes: finalNotesWithTrustee,
         }),
       });
 
@@ -1989,6 +2044,26 @@ function BookingsManagementContent() {
     });
     setEditError("");
     setEditSuccess("");
+    const existingMeta = parseTrusteeRefFromNotes(b.notes);
+    if (existingMeta) {
+      setEditTrusteeType(existingMeta.discountType);
+      setEditSelectedTrustee({
+        id: existingMeta.trusteeId,
+        type: existingMeta.discountType === "ROOM_DONOR" ? "ROOM_DONOR" : "TRUSTEE",
+        trusteeNo: existingMeta.trusteeNo || "",
+        roomNo: existingMeta.roomNo || "",
+        surname: "",
+        nameEn: "",
+        nameGu: existingMeta.trusteeName,
+        phone: "",
+        isMukhya: !!existingMeta.isMukhya,
+        searchKey: existingMeta.trusteeName.toLowerCase(),
+      });
+    } else {
+      const fallbackCat = classifyDiscountCategory(b.discountCode, null);
+      setEditTrusteeType(fallbackCat !== "OTHER" ? fallbackCat : "");
+      setEditSelectedTrustee(null);
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -2067,6 +2142,43 @@ function BookingsManagementContent() {
         };
       });
 
+    const editEventYear = editFormData.startDate
+      ? new Date(editFormData.startDate).getFullYear()
+      : new Date().getFullYear();
+    const editExcludeIds = [editingBooking.id, ...relatedBookings.map((r) => r.id)];
+    let finalEditNotes = editFormData.notes.trim();
+
+    if (editTrusteeType) {
+      if (!editSelectedTrustee) {
+        setEditError("કૃપા કરીને ટ્રસ્ટી અથવા રૂમ દાતાનું નામ પસંદ કરો.");
+        return;
+      }
+      if (editTrusteeType === "TRUSTEE_REF") {
+        const refCheck = checkTrusteeRefLimit(
+          bookings,
+          editSelectedTrustee.id,
+          editEventYear,
+          editExcludeIds
+        );
+        if (!refCheck.allowed) {
+          setEditError(
+            `🚫 ટ્રસ્ટી રેફરન્સ મર્યાદા પૂર્ણ: ${stripHonorificPrefix(editSelectedTrustee.nameGu || editSelectedTrustee.nameEn)} ના વર્ષ ${editEventYear} ના ${refCheck.usedCount}/${refCheck.limit} રેફરન્સ પૂર્ણ થઈ ગયા છે.`
+          );
+          return;
+        }
+      }
+      finalEditNotes = setTrusteeRefInNotes(finalEditNotes, {
+        trusteeId: editSelectedTrustee.id,
+        trusteeName: stripHonorificPrefix(editSelectedTrustee.nameGu || editSelectedTrustee.nameEn),
+        trusteeNo: editSelectedTrustee.trusteeNo || undefined,
+        roomNo: editSelectedTrustee.roomNo || undefined,
+        isMukhya: editSelectedTrustee.isMukhya,
+        discountType: editTrusteeType,
+      });
+    } else {
+      finalEditNotes = setTrusteeRefInNotes(finalEditNotes, null);
+    }
+
     const targetEditFac = facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility;
     const isEligibleForCleaning = isCleaningServiceEligibleFacility(targetEditFac);
     const primaryPerEntry = perBookingServices.find((p) => p.id === editingBooking.id);
@@ -2104,7 +2216,7 @@ function BookingsManagementContent() {
           totalAmount: Number(editFormData.totalAmount),
           startDate: editFormData.startDate,
           slot: editFormData.slot.trim(),
-          notes: editFormData.notes.trim(),
+          notes: finalEditNotes,
           paymentStatus: editFormData.paymentStatus,
           paymentMethod: editFormData.paymentMethod,
           paymentRefNo: editFormData.paymentRefNo.trim(),
@@ -5251,6 +5363,45 @@ function BookingsManagementContent() {
                     />
                   </div>
 
+                  {/* Trustee / Room Donor Tag for Old & Current Bookings */}
+                  <div className="sm:col-span-3 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-black text-amber-950">
+                        🤝 ટ્રસ્ટી / રૂમ દાતા રેફરન્સ (Trustee / Donor Name Tag)
+                      </span>
+                      <select
+                        value={editTrusteeType}
+                        onChange={(e) => {
+                          setEditTrusteeType(e.target.value as any);
+                          setEditSelectedTrustee(null);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
+                      >
+                        <option value="">કોઈ નહીં (No Trustee / Standard)</option>
+                        <option value="TRUSTEE_SELF">🛡️ ટ્રસ્ટી સ્વ-બુકિંગ (Trustee Self - Unlimited)</option>
+                        <option value="TRUSTEE_REF">🤝 ટ્રસ્ટી રેફરન્સ (Trustee Ref - Max 3/Year)</option>
+                        <option value="ROOM_DONOR">🏠 રૂમ દાતા (Room Donor - Unlimited)</option>
+                      </select>
+                    </div>
+                    {editTrusteeType && (
+                      <TrusteePicker
+                        mode={editTrusteeType}
+                        selectedTrusteeId={editSelectedTrustee?.id || ""}
+                        bookings={bookings}
+                        eventYear={
+                          editFormData.startDate
+                            ? new Date(editFormData.startDate).getFullYear()
+                            : new Date().getFullYear()
+                        }
+                        excludeBookingIds={[
+                          editingBooking.id,
+                          ...relatedBookings.map((r) => r.id),
+                        ]}
+                        onSelect={(item) => setEditSelectedTrustee(item)}
+                      />
+                    )}
+                  </div>
+
                   <div className="sm:col-span-3">
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
                       ખાસ નોંધ / શેરો (Admin Notes - વૈકલ્પિક)
@@ -7206,6 +7357,28 @@ function BookingsManagementContent() {
                             <option value="MANUAL_OVERRIDE">Authorized Admin Override (Custom %)</option>
                           </select>
                         </div>
+
+                        {(() => {
+                          const cat = classifyDiscountCategory(
+                            formData.discountCode,
+                            discounts.find((d) => d.code === formData.discountCode)?.name || null
+                          );
+                          if (cat === "OTHER") return null;
+                          const evYear = bookingItems[0]?.startDate
+                            ? new Date(bookingItems[0].startDate).getFullYear()
+                            : new Date().getFullYear();
+                          return (
+                            <div className="p-3 rounded-xl bg-amber-100/50 border border-amber-300">
+                              <TrusteePicker
+                                mode={cat}
+                                selectedTrusteeId={selectedTrustee?.id || ""}
+                                bookings={bookings}
+                                eventYear={evYear}
+                                onSelect={(item) => setSelectedTrustee(item)}
+                              />
+                            </div>
+                          );
+                        })()}
 
                         {formData.discountCode === "MANUAL_OVERRIDE" && (
                           <div>

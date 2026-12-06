@@ -548,6 +548,7 @@ export function getCleanNotesWithoutTags(notesText?: string | null): string {
   return notesText
     .replace(/<!--JAMA_ENTRIES:[\s\S]*?-->/g, "")
     .replace(/<!--DEPOSIT_RECORD:[\s\S]*?-->/g, "")
+    .replace(/<!--TRUSTEE_REF:[\s\S]*?-->/g, "")
     .replace(/\[Ground Floor Hall: (AC|Non-AC)\]/g, "")
     .trim();
 }

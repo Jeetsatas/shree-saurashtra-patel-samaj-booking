@@ -20,6 +20,54 @@ import {
   getNextAvailableBookingNumbers,
   executeWithBookingNumberRetry,
 } from "@/lib/bookingSequence";
+import {
+  parseTrusteeRefFromNotes,
+  checkTrusteeRefLimit,
+} from "@/lib/trusteeUtils";
+
+async function validateTrusteeRefQuota(
+  notesStr: string | null | undefined,
+  eventDateInput: string | Date,
+  excludeIds: string[] = []
+): Promise<string | null> {
+  const meta = parseTrusteeRefFromNotes(notesStr);
+  if (!meta || meta.discountType !== "TRUSTEE_REF") return null;
+
+  const dt = new Date(eventDateInput);
+  const year = !isNaN(dt.getTime()) ? dt.getFullYear() : new Date().getFullYear();
+  const yearStart = new Date(year, 0, 1);
+  const yearEnd = new Date(year, 11, 31, 23, 59, 59, 999);
+
+  const existingYearBookings = await prisma.booking.findMany({
+    where: {
+      status: { not: "CANCELLED" },
+      startDate: { gte: yearStart, lte: yearEnd },
+      notes: { contains: "TRUSTEE_REF" },
+    },
+    select: {
+      id: true,
+      customerName: true,
+      customerPhone: true,
+      startDate: true,
+      bookingNumber: true,
+      discountAmount: true,
+      notes: true,
+      status: true,
+      facility: { select: { name: true } },
+    },
+  });
+
+  const check = checkTrusteeRefLimit(
+    existingYearBookings,
+    meta.trusteeId,
+    year,
+    excludeIds
+  );
+  if (!check.allowed) {
+    return `ટ્રસ્ટી રેફરન્સ મર્યાદા પૂર્ણ (Limit Reached): ${meta.trusteeName} ના વર્ષ ${year} ના ${check.usedCount}/${check.limit} રેફરન્સ ડિસ્કાઉન્ટ વપરાઈ ગયા છે. ૪થી વખત રેફરન્સ ડિસ્કાઉન્ટ આપી શકાશે નહીં.`;
+  }
+  return null;
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -350,6 +398,13 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      if (preparedItems.length > 0) {
+        const refError = await validateTrusteeRefQuota(notes, preparedItems[0].startDate);
+        if (refError) {
+          return NextResponse.json({ error: refError }, { status: 400 });
+        }
+      }
+
       // 4. Create all bookings in a single ultra-fast bulk insert with collision-proof sequence allocation
       const createdBookings = await executeWithBookingNumberRetry(
         async (bookingNumbers) => {
@@ -599,6 +654,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const singleRefError = await validateTrusteeRefQuota(notes, start);
+    if (singleRefError) {
+      return NextResponse.json({ error: singleRefError }, { status: 400 });
+    }
+
     const newBooking = await executeWithBookingNumberRetry(
       async ([bookingNumber]) => {
         return await prisma.booking.create({
@@ -752,6 +812,14 @@ export async function PUT(req: NextRequest) {
           select: { id: true },
         });
         targetIds = Array.from(new Set([...targetIds, ...related.map((r) => r.id)]));
+      }
+    }
+
+    if (notes !== undefined) {
+      const putRefDate = startDate || new Date();
+      const putRefError = await validateTrusteeRefQuota(notes, putRefDate, targetIds);
+      if (putRefError) {
+        return NextResponse.json({ error: putRefError }, { status: 400 });
       }
     }
 
