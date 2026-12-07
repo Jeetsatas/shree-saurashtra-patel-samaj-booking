@@ -42,6 +42,7 @@ function AuditReportsContent() {
   const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS" | "DEPOSIT_LEDGER" | "SUPPLEMENTARY" | "ARRANGER_PRINT" | "AGM_REPORT">("PARTY_WISE");
   const [arrangerFromDate, setArrangerFromDate] = useState<string>("");
   const [arrangerToDate, setArrangerToDate] = useState<string>("");
+  const [arrangerPrintLang, setArrangerPrintLang] = useState<"EN" | "GU">("EN");
   const [agmPeriodMode, setAgmPeriodMode] = useState<"ALL" | "FY" | "CUSTOM">("FY");
   const [agmFyStartYear, setAgmFyStartYear] = useState<number>(() => {
     const now = new Date();
@@ -1899,21 +1900,55 @@ function AuditReportsContent() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black flex items-center gap-2 shadow-sm cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                <span>વ્યવસ્થાપક શીટ પ્રિન્ટ કરો (Print)</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {/* English (Default) vs Gujarati Print Tab Toggle */}
+                <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-300 text-xs font-bold gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setArrangerPrintLang("EN")}
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                      arrangerPrintLang === "EN"
+                        ? "bg-slate-900 text-white shadow-2xs"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    🇬🇧 English Print
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setArrangerPrintLang("GU")}
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                      arrangerPrintLang === "GU"
+                        ? "bg-amber-600 text-white shadow-2xs"
+                        : "text-amber-900 hover:bg-amber-50"
+                    }`}
+                  >
+                    🇮🇳 ગુજરાતી પ્રિન્ટ
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black flex items-center gap-2 shadow-sm cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>
+                    {arrangerPrintLang === "GU"
+                      ? "ગુજરાતી શીટ પ્રિન્ટ કરો (Print)"
+                      : "વ્યવસ્થાપક શીટ પ્રિન્ટ કરો (Print)"}
+                  </span>
+                </button>
+              </div>
             </div>
 
             {/* Printable Header */}
             <div className="flex items-center justify-between border-b-2 border-slate-300 pb-2">
               <div>
                 <h3 className="text-sm font-black text-slate-900">
-                  તારીખ વાઇઝ બુકિંગ વ્યવસ્થાપક યાદી (Date-Wise Arranger Schedule)
+                  {arrangerPrintLang === "GU"
+                    ? "તારીખ વાઇઝ બુકિંગ વ્યવસ્થાપક યાદી"
+                    : "તારીખ વાઇઝ બુકિંગ વ્યવસ્થાપક યાદી (Date-Wise Arranger Schedule)"}
                 </h3>
                 <p className="text-[11px] text-slate-600 font-semibold">
                   {arrangerFromDate || arrangerToDate
@@ -1931,12 +1966,24 @@ function AuditReportsContent() {
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="bg-slate-100 border-b-2 border-slate-400 text-[11px] font-black text-slate-900">
                   <tr>
-                    <th className="p-2.5 border-r border-slate-300 text-center w-10">#</th>
-                    <th className="p-2.5 border-r border-slate-300 whitespace-nowrap">તારીખ અને વાર (Date)</th>
-                    <th className="p-2.5 border-r border-slate-300">પાર્ટીનું નામ (Name)</th>
-                    <th className="p-2.5 border-r border-slate-300 whitespace-nowrap">મોબાઈલ (Mobile)</th>
-                    <th className="p-2.5 border-r border-slate-300">સુવિધા અને સમય (Facility)</th>
-                    <th className="p-2.5">પ્રસંગ (Prasang)</th>
+                    <th className="p-2.5 border-r border-slate-300 text-center w-10">
+                      {arrangerPrintLang === "GU" ? "ક્રમ" : "#"}
+                    </th>
+                    <th className="p-2.5 border-r border-slate-300 whitespace-nowrap">
+                      {arrangerPrintLang === "GU" ? "તારીખ અને વાર" : "તારીખ અને વાર (Date)"}
+                    </th>
+                    <th className="p-2.5 border-r border-slate-300">
+                      {arrangerPrintLang === "GU" ? "પાર્ટીનું નામ" : "પાર્ટીનું નામ (Name)"}
+                    </th>
+                    <th className="p-2.5 border-r border-slate-300 whitespace-nowrap">
+                      {arrangerPrintLang === "GU" ? "મોબાઈલ નંબર" : "મોબાઈલ (Mobile)"}
+                    </th>
+                    <th className="p-2.5 border-r border-slate-300">
+                      {arrangerPrintLang === "GU" ? "સુવિધા અને સમય" : "સુવિધા અને સમય (Facility)"}
+                    </th>
+                    <th className="p-2.5">
+                      {arrangerPrintLang === "GU" ? "પ્રસંગ" : "પ્રસંગ (Prasang)"}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-300 bg-white">
@@ -1953,9 +2000,60 @@ function AuditReportsContent() {
                         month: "2-digit",
                         year: "numeric",
                       });
-                      const dayName = row.dateObj.toLocaleDateString("en-US", {
+                      const dayNameEn = row.dateObj.toLocaleDateString("en-US", {
                         weekday: "long",
                       });
+                      const dayMapGu: Record<string, string> = {
+                        Sunday: "રવિવાર",
+                        Monday: "સોમવાર",
+                        Tuesday: "મંગળવાર",
+                        Wednesday: "બુધવાર",
+                        Thursday: "ગુરુવાર",
+                        Friday: "શુક્રવાર",
+                        Saturday: "શનિવાર",
+                      };
+                      const toGuFac = (n: string) => {
+                        const s = String(n || "").toLowerCase();
+                        if (s.includes("outside party plot")) return "બહારનું મેદાન (પાર્ટી પ્લોટ)";
+                        if (s.includes("multipurpose hall")) return "મલ્ટીપર્પઝ હોલ";
+                        if (s.includes("ground floor hall")) return "ગ્રાઉન્ડ ફ્લોર હોલ";
+                        if (s.includes("28 beds")) return "ડોરમેટરી — ૨૮ બેડ";
+                        if (s.includes("42 beds")) return "ડોરમેટરી — ૪૨ બેડ";
+                        if (s.includes("ac room") && s.includes("1")) return "એસી રૂમ — ૧";
+                        if (s.includes("ac room") && s.includes("2")) return "એસી રૂમ — ૨";
+                        if (s.includes("ac room") && s.includes("3")) return "એસી રૂમ — ૩";
+                        return n;
+                      };
+                      const toGuSlot = (sl: string) => {
+                        const s = String(sl || "");
+                        if (!s) return "";
+                        if (s.toLowerCase().includes("whole day") || s === "FULL_DAY") {
+                          return "આખો દિવસ (સવારે ૦૯:૦૦ થી બીજા દિવસે ૦૮:૦૦)";
+                        }
+                        return s
+                          .replace(/\bAM\b/gi, "સવારે")
+                          .replace(/\bPM\b/gi, "બપોરે/સાંજે")
+                          .replace(/Next Day/gi, "બીજા દિવસે")
+                          .replace(/Morning/gi, "સવાર")
+                          .replace(/Evening/gi, "સાંજ")
+                          .replace(/Night/gi, "રાત્રિ");
+                      };
+                      const toGuEvent = (ev: string) => {
+                        const s = String(ev || "").trim().toLowerCase();
+                        if (s === "wedding" || s === "marriage") return "લગ્ન પ્રસંગ";
+                        if (s === "engagement") return "સગાઈ પ્રસંગ";
+                        if (s === "reception") return "રિસેપ્શન";
+                        if (s === "besnu") return "બેસણું";
+                        if (s.includes("supplementary") || s.includes("temp")) return "સપ્લીમેન્ટરી બુકિંગ";
+                        if (s === "family function" || s === "general function") return "કૌટુંબિક પ્રસંગ";
+                        if (s === "other") return "અન્ય પ્રસંગ";
+                        if (s.includes("guest room")) return "મહેમાનોના ઉતારા માટે";
+                        return ev;
+                      };
+
+                      const displayDay = arrangerPrintLang === "GU" ? dayMapGu[dayNameEn] || dayNameEn : dayNameEn;
+                      const displayEvent = arrangerPrintLang === "GU" ? toGuEvent(row.eventType) : row.eventType;
+
                       return (
                         <tr key={`${row.dateStr}-${idx}`} className="align-top hover:bg-slate-50/70 print:break-inside-avoid">
                           <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold text-slate-600">
@@ -1963,7 +2061,7 @@ function AuditReportsContent() {
                           </td>
                           <td className="p-2.5 border-r border-slate-300 whitespace-nowrap">
                             <div className="font-mono font-black text-slate-900">{dFormatted}</div>
-                            <div className="text-[11px] font-bold text-slate-600">{dayName}</div>
+                            <div className="text-[11px] font-bold text-slate-600">{displayDay}</div>
                           </td>
                           <td className="p-2.5 border-r border-slate-300 font-black text-slate-900">
                             {row.customerName}
@@ -1973,23 +2071,27 @@ function AuditReportsContent() {
                           </td>
                           <td className="p-2.5 border-r border-slate-300">
                             <div className="flex flex-wrap gap-1.5">
-                              {row.facilities.map((f, fIdx) => (
-                                <div
-                                  key={fIdx}
-                                  className="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-[11px] font-bold text-slate-900"
-                                >
-                                  <span>{f.name}</span>
-                                  {f.slot && (
-                                    <span className="ml-1 text-[10px] font-normal text-slate-600">
-                                      ({f.slot})
-                                    </span>
-                                  )}
-                                </div>
-                              ))}
+                              {row.facilities.map((f, fIdx) => {
+                                const facText = arrangerPrintLang === "GU" ? toGuFac(f.name) : f.name;
+                                const slotText = arrangerPrintLang === "GU" ? toGuSlot(f.slot) : f.slot;
+                                return (
+                                  <div
+                                    key={fIdx}
+                                    className="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-[11px] font-bold text-slate-900"
+                                  >
+                                    <span>{facText}</span>
+                                    {slotText && (
+                                      <span className="ml-1 text-[10px] font-normal text-slate-600">
+                                        ({slotText})
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
                           </td>
                           <td className="p-2.5 font-bold text-slate-800">
-                            {row.eventType}
+                            {displayEvent}
                           </td>
                         </tr>
                       );
