@@ -232,6 +232,41 @@ export default function TrusteeCrmPage() {
       </div>
 
       {/* 4 KPI Cards */}
+      {counts.totalRefsUsed === 0 &&
+        availableYears.some((y) => {
+          if (y === selectedYear) return false;
+          return Object.values(usageMap).some(
+            (u) => (u[y]?.refEvents?.length || 0) > 0
+          );
+        }) && (
+          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3 text-xs font-bold text-amber-950 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              💡 વર્ષ {selectedYear} માં હજુ 0 રેફરન્સ છે, પરંતુ અન્ય વર્ષની તારીખો માટે રેફરન્સ નોંધાયેલા છે:
+            </span>
+            <div className="flex items-center gap-1.5">
+              {availableYears
+                .filter((y) => y !== selectedYear)
+                .map((y) => {
+                  let cnt = 0;
+                  for (const tid of Object.keys(usageMap)) {
+                    cnt += usageMap[tid]?.[y]?.refEvents?.length || 0;
+                  }
+                  if (cnt === 0) return null;
+                  return (
+                    <button
+                      key={y}
+                      type="button"
+                      onClick={() => setSelectedYear(y)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-black cursor-pointer"
+                    >
+                      {y} જુઓ ({cnt} રેફરન્સ)
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-bold text-slate-500">

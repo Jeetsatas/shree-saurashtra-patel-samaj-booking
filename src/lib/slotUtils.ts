@@ -510,7 +510,10 @@ export function updateBookingNotesWithTags(
   // Extract or update plain notes & ground floor hall option tag
   if (updates.plainNotes !== undefined) {
     const gfMatch = base.match(/\[Ground Floor Hall: (?:AC|Non-AC)\]/);
-    base = updates.plainNotes.trim();
+    base = updates.plainNotes
+      .replace(/<!--JAMA_ENTRIES:[\s\S]*?-->/g, "")
+      .replace(/<!--DEPOSIT_RECORD:[\s\S]*?-->/g, "")
+      .trim();
     if (gfMatch && !base.includes(gfMatch[0])) {
       base = `${base}\n${gfMatch[0]}`.trim();
     }
