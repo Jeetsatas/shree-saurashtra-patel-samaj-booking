@@ -192,20 +192,42 @@ export default function TrusteeCrmPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 bg-white/10 px-3.5 py-2 rounded-xl border border-white/20 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 bg-white/10 px-3.5 py-2 rounded-xl border border-white/20 shrink-0">
           <Calendar className="w-4 h-4 text-amber-300" />
           <span className="text-xs font-bold text-amber-100">વર્ષ (Year):</span>
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="bg-white text-slate-900 rounded-lg px-2.5 py-1 text-xs font-black focus:outline-none cursor-pointer"
-          >
-            {availableYears.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-1">
+            {availableYears.map((y) => {
+              let yrRefCount = 0;
+              for (const tid of Object.keys(usageMap)) {
+                yrRefCount += usageMap[tid]?.[y]?.refEvents?.length || 0;
+              }
+              return (
+                <button
+                  key={y}
+                  type="button"
+                  onClick={() => setSelectedYear(y)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-black transition cursor-pointer flex items-center gap-1 ${
+                    selectedYear === y
+                      ? "bg-amber-400 text-red-950 shadow-xs"
+                      : "bg-white/15 text-white hover:bg-white/25"
+                  }`}
+                >
+                  <span>{y}</span>
+                  {yrRefCount > 0 && (
+                    <span
+                      className={`text-[10px] px-1 rounded-full font-mono ${
+                        selectedYear === y
+                          ? "bg-red-900 text-white"
+                          : "bg-amber-300 text-red-950"
+                      }`}
+                    >
+                      {yrRefCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

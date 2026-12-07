@@ -1001,7 +1001,11 @@ export async function PUT(req: NextRequest) {
         }
       }
 
-      if (updateData.notes !== undefined) {
+      if (
+        updateData.notes !== undefined &&
+        targetBookings.length > 0 &&
+        targetBookings.every((tb) => isGroundFloorHall(tb.facility))
+      ) {
         delete updateData.notes;
       }
     }
