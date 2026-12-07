@@ -553,6 +553,20 @@ export function getCleanNotesWithoutTags(notesText?: string | null): string {
     .trim();
 }
 
+export function getBookingDisplayFacilityName(booking?: {
+  notes?: string | null;
+  facility?: { name?: string | null } | null;
+  facilityName?: string | null;
+} | null): string {
+  if (!booking) return "-";
+  const rawNotes = String(booking.notes || "");
+  const match = rawNotes.match(/\[Custom Facility:\s*([^\]]+)\]/i);
+  if (match && match[1]?.trim()) {
+    return match[1].trim();
+  }
+  return booking.facility?.name || booking.facilityName || "-";
+}
+
 export function getDepositStatusInfo(status?: string | null) {
   const s = (status || "HELD").toUpperCase().trim();
   if (s === "REFUNDED") {
@@ -1404,7 +1418,7 @@ export function generateDynamicWhatsAppMessage(
 ): string {
   const bNumber = booking.bookingNumber || "-";
   const applicantName = booking.customerName || "-";
-  const facilityName = booking.facility?.name || "સુવિધા";
+  const facilityName = getBookingDisplayFacilityName(booking) || "સુવિધા";
   const eventType = booking.eventType || "પ્રસંગ";
 
   const eventDate = booking.startDate
@@ -1449,7 +1463,7 @@ export function generateDynamicWhatsAppMessage(
 
     if (partyGroup.bookings.length > 1) {
       const allFacNames = Array.from(
-        new Set(partyGroup.bookings.map((b) => b.facility?.name).filter(Boolean))
+        new Set(partyGroup.bookings.map((b) => getBookingDisplayFacilityName(b)).filter((n) => n && n !== "-"))
       );
       facilityLabel = `${allFacNames.join(" + ")} (${partyGroup.bookings.length} સુવિધાઓ)`;
     }

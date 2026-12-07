@@ -4169,7 +4169,7 @@ function BookingsManagementContent() {
                       const rawNotes = String(b.notes || "");
                       const customFacMatch = rawNotes.match(/\[Custom Facility:\s*([^\]]+)\]/i);
                       const displayFacility = customFacMatch?.[1]?.trim() || b.facility?.name || "-";
-                      const cleanNote = rawNotes
+                      const cleanNote = getCleanNotesWithoutTags(rawNotes)
                         .replace(/\[સપ્લીમેન્ટરી બુકિંગ \/ Supplementary\]\s*/i, "")
                         .replace(/\[Custom Facility:\s*[^\]]+\]\s*/i, "")
                         .trim();
