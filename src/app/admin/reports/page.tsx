@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import { getAdminCachedData, swrAdminFetcher } from "@/lib/admin-client-cache";
+import { TRUSTEE_MASTER_LIST } from "@/lib/trusteeUtils";
+import {
+  toGujaratiDigits,
+  transliterateEnglishToGujarati,
+} from "@/lib/gujaratiTransliterate";
 import {
   FileSpreadsheet,
   Download,
@@ -207,6 +212,23 @@ function AuditReportsContent() {
     }
     return { from: "", to: "" };
   }, [agmPeriodMode, agmFyStartYear, agmFromDate, agmToDate]);
+
+  const phoneToGuNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of TRUSTEE_MASTER_LIST) {
+      if (t.phone && t.nameGu && /[\u0A80-\u0AFF]/.test(t.nameGu)) {
+        map[t.phone] = t.nameGu;
+      }
+    }
+    for (const b of data?.bookings || []) {
+      const p = String(b.customerPhone || "").replace(/\D/g, "").slice(-10);
+      const nm = String(b.customerName || "").trim();
+      if (p.length === 10 && nm && /[\u0A80-\u0AFF]/.test(nm) && !/[a-zA-Z]/.test(nm)) {
+        map[p] = nm;
+      }
+    }
+    return map;
+  }, [data]);
 
   const agmAvailableFys = useMemo(() => {
     const fySet = new Set<number>([2024, 2025, 2026, 2027]);
@@ -2048,32 +2070,61 @@ function AuditReportsContent() {
                         if (s === "family function" || s === "general function") return "કૌટુંબિક પ્રસંગ";
                         if (s === "other") return "અન્ય પ્રસંગ";
                         if (s.includes("guest room")) return "મહેમાનોના ઉતારા માટે";
-                        return ev;
+                        return /[a-zA-Z]/.test(ev) ? transliterateEnglishToGujarati(ev) : ev;
                       };
 
+                      const normPh = String(row.customerPhone || "").replace(/\D/g, "").slice(-10);
+                      const resolvedGuName = /[a-zA-Z]/.test(row.customerName || "")
+                        ? phoneToGuNameMap[normPh] || transliterateEnglishToGujarati(row.customerName)
+                        : row.customerName;
+
+                      const displayName =
+                        arrangerPrintLang === "GU" ? resolvedGuName : row.customerName;
+                      const displayIndex =
+                        arrangerPrintLang === "GU" ? toGujaratiDigits(idx + 1) : idx + 1;
+                      const displayDate =
+                        arrangerPrintLang === "GU" ? toGujaratiDigits(dFormatted) : dFormatted;
+                      const rawPhoneDisplay =
+                        row.customerPhone && row.customerPhone !== "0000000000" ? row.customerPhone : "-";
+                      const displayPhone =
+                        arrangerPrintLang === "GU" ? toGujaratiDigits(rawPhoneDisplay) : rawPhoneDisplay;
                       const displayDay = arrangerPrintLang === "GU" ? dayMapGu[dayNameEn] || dayNameEn : dayNameEn;
-                      const displayEvent = arrangerPrintLang === "GU" ? toGuEvent(row.eventType) : row.eventType;
+                      const displayEvent =
+                        arrangerPrintLang === "GU"
+                          ? toGujaratiDigits(toGuEvent(row.eventType))
+                          : row.eventType;
 
                       return (
                         <tr key={`${row.dateStr}-${idx}`} className="align-top hover:bg-slate-50/70 print:break-inside-avoid">
                           <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold text-slate-600">
-                            {idx + 1}
+                            {displayIndex}
                           </td>
                           <td className="p-2.5 border-r border-slate-300 whitespace-nowrap">
-                            <div className="font-mono font-black text-slate-900">{dFormatted}</div>
+                            <div className="font-mono font-black text-slate-900">{displayDate}</div>
                             <div className="text-[11px] font-bold text-slate-600">{displayDay}</div>
                           </td>
                           <td className="p-2.5 border-r border-slate-300 font-black text-slate-900">
-                            {row.customerName}
+                            {displayName}
                           </td>
                           <td className="p-2.5 border-r border-slate-300 font-mono font-bold text-slate-800 whitespace-nowrap">
-                            {row.customerPhone && row.customerPhone !== "0000000000" ? row.customerPhone : "-"}
+                            {displayPhone}
                           </td>
                           <td className="p-2.5 border-r border-slate-300">
                             <div className="flex flex-wrap gap-1.5">
                               {row.facilities.map((f, fIdx) => {
-                                const facText = arrangerPrintLang === "GU" ? toGuFac(f.name) : f.name;
-                                const slotText = arrangerPrintLang === "GU" ? toGuSlot(f.slot) : f.slot;
+                                const guFacRaw = toGuFac(f.name);
+                                const facText =
+                                  arrangerPrintLang === "GU"
+                                    ? toGujaratiDigits(
+                                        /[a-zA-Z]/.test(guFacRaw)
+                                          ? transliterateEnglishToGujarati(guFacRaw)
+                                          : guFacRaw
+                                      )
+                                    : f.name;
+                                const slotText =
+                                  arrangerPrintLang === "GU"
+                                    ? toGujaratiDigits(toGuSlot(f.slot))
+                                    : f.slot;
                                 return (
                                   <div
                                     key={fIdx}
