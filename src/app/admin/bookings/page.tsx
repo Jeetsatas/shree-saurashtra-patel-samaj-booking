@@ -51,6 +51,7 @@ import {
   parseJamaEntries,
   parseDepositRecord,
   updateBookingNotesWithTags,
+  getBookingDisplayFacilityName,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -3594,8 +3595,8 @@ function BookingsManagementContent() {
                                 <tr key={b.id} className="hover:bg-slate-50/70 transition">
                                     <td className="py-2.5 px-3">
                                       <div className="font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
-                                        <span>{b.facility?.name}</span>
-                                        {isGroundFloorHall(b.facility) && (
+                                        <span>{getBookingDisplayFacilityName(b)}</span>
+                                        {!String(b.notes || "").includes("[Custom Facility:") && isGroundFloorHall(b.facility) && (
                                           <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${
                                             getBookingGroundHallOption(b) === "AC"
                                               ? "bg-blue-50 text-blue-700 border-blue-200"
@@ -3844,8 +3845,8 @@ function BookingsManagementContent() {
                       </td>
                       <td className="py-3 px-4 font-semibold text-slate-800">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span>{b.facility?.name}</span>
-                          {isGroundFloorHall(b.facility) && (
+                          <span>{getBookingDisplayFacilityName(b)}</span>
+                          {!String(b.notes || "").includes("[Custom Facility:") && isGroundFloorHall(b.facility) && (
                             <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md border flex items-center gap-0.5 ${
                               getBookingGroundHallOption(b) === "AC"
                                 ? "bg-blue-50 text-blue-700 border-blue-200"
@@ -4036,8 +4037,8 @@ function BookingsManagementContent() {
                   <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
                     <div>
                       <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Facility</span>
-                      <span className="font-bold text-slate-800 truncate block mt-0.5">{b.facility?.name}</span>
-                      {isGroundFloorHall(b.facility) && (
+                      <span className="font-bold text-slate-800 truncate block mt-0.5">{getBookingDisplayFacilityName(b)}</span>
+                      {!String(b.notes || "").includes("[Custom Facility:") && isGroundFloorHall(b.facility) && (
                         <span className={`inline-block mt-0.5 text-[10px] font-extrabold px-1.5 py-0.2 rounded border ${
                           getBookingGroundHallOption(b) === "AC"
                             ? "bg-blue-50 text-blue-700 border-blue-200"
@@ -4382,8 +4383,8 @@ function BookingsManagementContent() {
                   <div>
                     <span className="text-[10px] font-bold text-red-800 uppercase">Booked Facility</span>
                     <div className="font-bold text-slate-900 text-sm flex items-center gap-1.5 flex-wrap">
-                      <span>{detailBooking.facility?.name}</span>
-                      {isGroundFloorHall(detailBooking.facility) && (
+                      <span>{getBookingDisplayFacilityName(detailBooking)}</span>
+                      {!String(detailBooking.notes || "").includes("[Custom Facility:") && isGroundFloorHall(detailBooking.facility) && (
                         <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
                           getBookingGroundHallOption(detailBooking) === "AC"
                             ? "bg-blue-50 text-blue-800 border-blue-200"

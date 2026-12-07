@@ -514,6 +514,11 @@ function BookingReceiptContent() {
                       <td className="p-2.5 border-r border-slate-400">
                         <div className="flex items-center gap-1.5 flex-wrap font-bold text-slate-900">
                           <span>{getBookingDisplayFacilityName(b)}</span>
+                          {String(b.notes || "").includes("[Custom Facility:") && (
+                            <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 print:border-black">
+                              કસ્ટમ
+                            </span>
+                          )}
                           {!String(b.notes || "").includes("[Custom Facility:") && isGroundFloorHall(b.facility) && (
                             <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300 print:border-black">
                               {getBookingGroundHallOption(b) === "AC" ? "❄️ AC" : "🍃 Non-AC"}

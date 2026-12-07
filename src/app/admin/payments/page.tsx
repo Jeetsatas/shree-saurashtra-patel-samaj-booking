@@ -64,6 +64,7 @@ import {
   calculateEventDeposit,
   getCleanPartyName,
   getPartyIndexLetter,
+  getBookingDisplayFacilityName,
   isCleaningServiceEligibleFacility,
   getBookingCleaningStatus,
 } from "@/lib/slotUtils";
@@ -1939,7 +1940,7 @@ function AdminPaymentStatusContent() {
                                       <div className="space-y-0.5">
                                         <div className="flex items-center gap-2 flex-wrap">
                                           <span className="text-xs font-bold text-slate-900">
-                                            {b.facility?.name || "સુવિધા"}
+                                            {getBookingDisplayFacilityName(b)}
                                           </span>
                                           <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-50 text-amber-900 border border-amber-200 font-bold">
                                             {b.bookingNumber}
@@ -2438,7 +2439,7 @@ function AdminPaymentStatusContent() {
                               {b.customerName}
                             </div>
                             <div className="text-[11px] text-slate-500">
-                              {b.facility?.name} • {formatSlotLabel(b.slot)}
+                              {getBookingDisplayFacilityName(b)} • {formatSlotLabel(b.slot)}
                             </div>
                           </div>
                           <span
@@ -2556,7 +2557,7 @@ function AdminPaymentStatusContent() {
                                 {b.customerPhone}
                               </div>
                             </td>
-                            <td className="py-3 px-4 text-slate-700">{b.facility?.name}</td>
+                            <td className="py-3 px-4 text-slate-700">{getBookingDisplayFacilityName(b)}</td>
                             <td className="py-3 px-4 font-mono text-slate-600">
                               {new Date(b.startDate).toLocaleDateString("en-IN", {
                                 day: "numeric",
@@ -3638,7 +3639,7 @@ function AdminPaymentStatusContent() {
                       className="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2"
                     >
                       <div>
-                        <div className="font-bold text-slate-900">{b.facility?.name}</div>
+                        <div className="font-bold text-slate-900">{getBookingDisplayFacilityName(b)}</div>
                         <div className="text-[11px] text-slate-500">
                           {new Date(b.startDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} • {formatSlotLabel(b.slot)}
                         </div>
