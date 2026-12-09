@@ -208,6 +208,29 @@ export default function TrusteeCrmPage() {
     );
   }, [selectedTrustee, usageMap, selectedYear]);
 
+  const otherYearRefs = useMemo(() => {
+    if (!selectedTrustee) return [];
+    const byYear = usageMap[selectedTrustee.id] || {};
+    return Object.entries(byYear)
+      .filter(([yr, val]) => Number(yr) !== selectedYear && (val?.refEvents?.length || 0) > 0)
+      .map(([yr, val]) => ({ year: Number(yr), events: val.refEvents }))
+      .sort((a, b) => b.year - a.year);
+  }, [selectedTrustee, usageMap, selectedYear]);
+
+  const activeQuotaYear =
+    selectedUsage.refEvents.length > 0
+      ? selectedYear
+      : otherYearRefs.length > 0
+      ? otherYearRefs[0].year
+      : selectedYear;
+
+  const activeQuotaRefEvents =
+    selectedUsage.refEvents.length > 0
+      ? selectedUsage.refEvents
+      : otherYearRefs.length > 0
+      ? otherYearRefs[0].events
+      : [];
+
   const availableYears = useMemo(() => {
     const yrs = new Set<number>([currentYear - 1, currentYear, currentYear + 1]);
     for (const b of bookings) {
@@ -607,27 +630,27 @@ export default function TrusteeCrmPage() {
                 {selectedTrustee.type === "TRUSTEE" && (
                   <div
                     className={`p-4 rounded-2xl border-2 space-y-2 ${
-                      selectedUsage.refEvents.length >= TRUSTEE_REF_ANNUAL_LIMIT
+                      activeQuotaRefEvents.length >= TRUSTEE_REF_ANNUAL_LIMIT
                         ? "bg-rose-50 border-rose-300"
                         : "bg-amber-50/70 border-amber-300"
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-black gap-2">
                       <span className="text-slate-900">
-                        ટ્રસ્ટી રેફરન્સ ક્વોટા ({selectedYear})
+                        ટ્રસ્ટી રેફરન્સ ક્વોટા ({activeQuotaYear})
                       </span>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-sm">
-                          {selectedUsage.refEvents.length} / {TRUSTEE_REF_ANNUAL_LIMIT}
+                          {activeQuotaRefEvents.length} / {TRUSTEE_REF_ANNUAL_LIMIT}
                         </span>
                         <button
                           type="button"
-                          disabled={resettingQuota || selectedUsage.refEvents.length === 0}
+                          disabled={resettingQuota || activeQuotaRefEvents.length === 0}
                           onClick={() =>
                             handleResetTrusteeQuota(
                               selectedTrustee.id,
                               stripHonorificPrefix(selectedTrustee.nameGu || selectedTrustee.nameEn),
-                              selectedYear
+                              activeQuotaYear
                             )
                           }
                           title="ટેસ્ટિંગ માટે આ ટ્રસ્ટીનો રેફરન્સ ક્વોટા 0/3 પર રીસેટ કરો (Reset to 0/3)"
@@ -645,8 +668,8 @@ export default function TrusteeCrmPage() {
                         <div
                           key={idx}
                           className={`h-2.5 rounded-full ${
-                            idx < selectedUsage.refEvents.length
-                              ? selectedUsage.refEvents.length >= TRUSTEE_REF_ANNUAL_LIMIT
+                            idx < activeQuotaRefEvents.length
+                              ? activeQuotaRefEvents.length >= TRUSTEE_REF_ANNUAL_LIMIT
                                 ? "bg-rose-600"
                                 : "bg-amber-500"
                               : "bg-white border border-slate-300"
@@ -655,17 +678,26 @@ export default function TrusteeCrmPage() {
                       ))}
                     </div>
 
-                    <div className="text-[11px] font-bold flex items-center gap-1.5">
-                      {selectedUsage.refEvents.length >= TRUSTEE_REF_ANNUAL_LIMIT ? (
+                    <div className="text-[11px] font-bold flex items-center justify-between gap-2 flex-wrap">
+                      {activeQuotaRefEvents.length >= TRUSTEE_REF_ANNUAL_LIMIT ? (
                         <span className="text-rose-800 flex items-center gap-1">
                           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          વર્ષ {selectedYear} ના ૩/૩ રેફરન્સ પૂર્ણ — વધુ રેફરન્સ ડિસ્કાઉન્ટ બંધ
+                          વર્ષ {activeQuotaYear} ના ૩/૩ રેફરન્સ પૂર્ણ — વધુ રેફરન્સ ડિસ્કાઉન્ટ બંધ
                         </span>
                       ) : (
                         <span className="text-emerald-800 flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          બાકી રેફરન્સ: {TRUSTEE_REF_ANNUAL_LIMIT - selectedUsage.refEvents.length} વખત ઉપલબ્ધ
+                          બાકી રેફરન્સ: {TRUSTEE_REF_ANNUAL_LIMIT - activeQuotaRefEvents.length} વખત ઉપલબ્ધ
                         </span>
+                      )}
+                      {activeQuotaYear !== selectedYear && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedYear(activeQuotaYear)}
+                          className="px-2 py-0.5 rounded-md bg-amber-200/80 hover:bg-amber-300 text-amber-950 text-[10px] font-black cursor-pointer"
+                        >
+                          વર્ષ {activeQuotaYear} પર જાઓ
+                        </button>
                       )}
                     </div>
                   </div>
@@ -697,16 +729,16 @@ export default function TrusteeCrmPage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs font-black text-slate-800">
                     <span>
-                      વર્ષ {selectedYear} માં રેફરન્સથી થયેલ બુકિંગ્સ ({selectedUsage.refEvents.length}/3)
+                      વર્ષ {activeQuotaYear} માં રેફરન્સથી થયેલ બુકિંગ્સ ({activeQuotaRefEvents.length}/3)
                     </span>
                   </div>
-                  {selectedUsage.refEvents.length === 0 ? (
+                  {activeQuotaRefEvents.length === 0 ? (
                     <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 text-center">
                       વર્ષ {selectedYear} માં હજુ સુધી કોઈ ટ્રસ્ટી રેફરન્સ ડિસ્કાઉન્ટ વપરાયું નથી.
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {selectedUsage.refEvents.map((ev, idx) => (
+                      {activeQuotaRefEvents.map((ev, idx) => (
                         <div
                           key={ev.partyKey || idx}
                           className="p-3 rounded-xl bg-amber-50/50 border border-amber-200 flex items-center justify-between gap-3 text-xs"
