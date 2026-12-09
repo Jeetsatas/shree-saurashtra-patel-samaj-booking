@@ -15,6 +15,7 @@ import {
   updateBookingNotesWithTags,
   calculateEventDeposit,
   getStandardFacilityRate,
+  setCancellationRecordInNotes,
 } from "@/lib/slotUtils";
 import {
   getNextAvailableBookingNumbers,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/bookingSequence";
 import {
   parseTrusteeRefFromNotes,
+  setTrusteeRefInNotes,
   checkTrusteeRefLimit,
 } from "@/lib/trusteeUtils";
 
@@ -1129,7 +1131,7 @@ export async function PUT(req: NextRequest) {
       delete updateData.notes;
     }
 
-    // Execute atomic batch update across all target bookings (shared party fields)
+      // Execute atomic batch update across all target bookings (shared party fields)
     if (Object.keys(updateData).length > 0) {
       await withDbRetry(() =>
         prisma.booking.updateMany({
@@ -1137,6 +1139,46 @@ export async function PUT(req: NextRequest) {
           data: updateData,
         })
       );
+    }
+
+    // Explicitly apply trusteeMeta across ALL targetIds if provided (bulletproof for old bookings)
+    if (body.trusteeMeta !== undefined && targetIds.length > 0) {
+      const refBookings = await prisma.booking.findMany({
+        where: { id: { in: targetIds } },
+        select: { id: true, notes: true },
+      });
+      await Promise.all(
+        refBookings.map((rb) =>
+          prisma.booking.update({
+            where: { id: rb.id },
+            data: {
+              notes: setTrusteeRefInNotes(rb.notes, body.trusteeMeta),
+            },
+          })
+        )
+      );
+      cachedResultBookings = null;
+    }
+
+    // Explicitly apply cancellationRecord across ALL targetIds if provided
+    if (body.cancellationRecord && targetIds.length > 0) {
+      const cancelBookings = await prisma.booking.findMany({
+        where: { id: { in: targetIds } },
+        select: { id: true, notes: true },
+      });
+      await Promise.all(
+        cancelBookings.map((cb) =>
+          prisma.booking.update({
+            where: { id: cb.id },
+            data: {
+              status: "CANCELLED",
+              notes: setCancellationRecordInNotes(cb.notes, body.cancellationRecord),
+              lastUpdatedByName: user.name,
+            },
+          })
+        )
+      );
+      cachedResultBookings = null;
     }
 
     // Apply primary booking specific fields (facilityId, amount, date, slot)

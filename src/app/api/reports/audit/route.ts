@@ -7,6 +7,7 @@ import {
   PartyBookingGroup,
   parseDepositRecord,
   getDepositStatusInfo,
+  parseCancellationRecord,
 } from "@/lib/slotUtils";
 
 export const dynamic = "force-dynamic";
@@ -82,6 +83,9 @@ export async function GET(req: NextRequest) {
     let totalDepositsForfeited = 0;
     let totalBilled = 0;
     let totalReceivedJama = 0;
+    let totalAdvanceJama = 0;
+    let totalDepositJama = 0;
+    let totalCancellationIncome = 0;
     let pendingBalance = 0;
     let paidCount = 0;
     let partialCount = 0;
@@ -106,12 +110,46 @@ export async function GET(req: NextRequest) {
       }
       totalBilled += g.net;
       totalReceivedJama += g.totalJama;
+      totalAdvanceJama += (g.advanceJamaTotal ?? g.totalJama);
+      totalDepositJama += (g.depositJamaTotal ?? 0);
       pendingBalance += g.netRemaining;
 
       if (g.paymentStatus === "PAID") paidCount++;
       else if (g.paymentStatus === "PARTIAL") partialCount++;
       else pendingCount++;
     }
+
+    // Build Deduction Ledger from Cancelled Bookings (with CancellationRecord)
+    const deductionLedgerMap = new Map<string, any>();
+    for (const b of allRawBookings) {
+      if (b.status !== "CANCELLED") continue;
+      const cancelRec = parseCancellationRecord(b.notes);
+      if (!cancelRec) continue;
+      const partyName = b.customerName || "Unknown";
+      const dateStr = cancelRec.date || (b.startDate ? new Date(b.startDate).toISOString().slice(0, 10) : "");
+      const dedupeKey = `${partyName.trim().toLowerCase()}__${dateStr}__${cancelRec.type}__${cancelRec.deductionAmount}`;
+      if (!deductionLedgerMap.has(dedupeKey)) {
+        const dedAmt = Number(cancelRec.deductionAmount || 0);
+        totalCancellationIncome += dedAmt;
+        deductionLedgerMap.set(dedupeKey, {
+          id: b.id,
+          bookingNumber: b.bookingNumber,
+          partyName,
+          customerPhone: b.customerPhone || "",
+          facilityName: b.facility?.name || "",
+          eventDate: b.startDate ? new Date(b.startDate).toISOString().slice(0, 10) : "",
+          cancelledAt: dateStr,
+          type: cancelRec.type,
+          deductionAmount: dedAmt,
+          refundAmount: Number(cancelRec.refundAmount || 0),
+          remarks: cancelRec.remarks || "",
+        });
+      }
+    }
+    const deductionLedger = Array.from(deductionLedgerMap.values()).sort((a, b) =>
+      String(b.cancelledAt || "").localeCompare(String(a.cancelledAt || ""))
+    );
+    totalIncome += totalCancellationIncome;
 
     // Facility Stats
     const facilityStats: Record<
@@ -447,11 +485,15 @@ export async function GET(req: NextRequest) {
         totalDepositsForfeited,
         totalBilled,
         totalReceivedJama,
+        totalAdvanceJama,
+        totalDepositJama,
+        totalCancellationIncome,
         pendingBalance,
         paidCount,
         partialCount,
         pendingCount,
       },
+      deductionLedger,
       partyGroups: enrichedPartyGroups,
       monthlyTrends,
       facilityBreakdown: facilityList,

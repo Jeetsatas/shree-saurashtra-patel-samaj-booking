@@ -176,6 +176,7 @@ function AdminPaymentStatusContent() {
   // JAMA MODAL (Party-wise Jama Entry Ledger)
   const [selectedPartyForJama, setSelectedPartyForJama] = useState<PartyBookingGroup | null>(null);
   const [jamaAmountInput, setJamaAmountInput] = useState<string>("");
+  const [jamaCategoryInput, setJamaCategoryInput] = useState<"ADVANCE" | "DEPOSIT">("ADVANCE");
   const [jamaDateInput, setJamaDateInput] = useState<string>(() => {
     const today = new Date();
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -543,6 +544,7 @@ function AdminPaymentStatusContent() {
     if (entryToEdit) {
       setEditingJamaEntryId(entryToEdit.id);
       setJamaAmountInput(String(entryToEdit.amount));
+      setJamaCategoryInput(entryToEdit.category === "DEPOSIT" ? "DEPOSIT" : "ADVANCE");
       setJamaDateInput(entryToEdit.date || todayStr);
       setJamaMethodInput(entryToEdit.method || "CASH_AT_OFFICE");
       setJamaRefNoInput(entryToEdit.refNo || "");
@@ -550,6 +552,7 @@ function AdminPaymentStatusContent() {
     } else {
       setEditingJamaEntryId(null);
       setJamaAmountInput(party.netRemaining > 0 ? String(party.netRemaining) : "");
+      setJamaCategoryInput("ADVANCE");
       setJamaDateInput(todayStr);
       setJamaMethodInput("CASH_AT_OFFICE");
       setJamaRefNoInput("");
@@ -562,6 +565,7 @@ function AdminPaymentStatusContent() {
   const handleStartEditJamaEntry = (ent: JamaEntry) => {
     setEditingJamaEntryId(ent.id);
     setJamaAmountInput(String(ent.amount));
+    setJamaCategoryInput(ent.category === "DEPOSIT" ? "DEPOSIT" : "ADVANCE");
     setJamaDateInput(ent.date || "");
     setJamaMethodInput(ent.method || "CASH_AT_OFFICE");
     setJamaRefNoInput(ent.refNo || "");
@@ -572,6 +576,7 @@ function AdminPaymentStatusContent() {
   const handleCancelEditJamaEntry = () => {
     setEditingJamaEntryId(null);
     setJamaAmountInput("");
+    setJamaCategoryInput("ADVANCE");
     setJamaRefNoInput("");
     setJamaNotesInput("");
     setJamaError("");
@@ -595,6 +600,7 @@ function AdminPaymentStatusContent() {
             ? {
                 ...e,
                 amount: amt,
+                category: jamaCategoryInput,
                 date: jamaDateInput,
                 method: jamaMethodInput,
                 refNo: jamaRefNoInput.trim() || undefined,
@@ -614,6 +620,7 @@ function AdminPaymentStatusContent() {
     const newEntry: JamaEntry = {
       id: `jama-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       amount: amt,
+      category: jamaCategoryInput,
       date: jamaDateInput,
       method: jamaMethodInput,
       refNo: jamaRefNoInput.trim() || undefined,
@@ -647,6 +654,7 @@ function AdminPaymentStatusContent() {
           ? {
               ...e,
               amount: pendingAmt,
+              category: jamaCategoryInput,
               date: jamaDateInput,
               method: jamaMethodInput,
               refNo: jamaRefNoInput.trim() || undefined,
@@ -659,6 +667,7 @@ function AdminPaymentStatusContent() {
       const quickEntry: JamaEntry = {
         id: `jama-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         amount: pendingAmt,
+        category: jamaCategoryInput,
         date: jamaDateInput,
         method: jamaMethodInput,
         refNo: jamaRefNoInput.trim() || undefined,
@@ -2034,6 +2043,15 @@ function AdminPaymentStatusContent() {
                                             <span className="font-mono font-bold text-slate-500">
                                               #{idx + 1}
                                             </span>
+                                            <span
+                                              className={`font-bold px-2 py-0.5 rounded border text-[10px] ${
+                                                ent.category === "DEPOSIT"
+                                                  ? "bg-amber-50 text-amber-800 border-amber-300"
+                                                  : "bg-blue-50 text-blue-800 border-blue-200"
+                                              }`}
+                                            >
+                                              {ent.category === "DEPOSIT" ? "🛡️ ડિપોઝિટ (Deposit)" : "💰 એડવાન્સ (Advance)"}
+                                            </span>
                                             <span className="font-bold text-slate-800">
                                               📅 {ent.date}
                                             </span>
@@ -2685,6 +2703,36 @@ function AdminPaymentStatusContent() {
                   <span className="text-[10px] text-slate-500 font-normal">તારીખ અને રકમ પસંદ કરો</span>
                 </div>
 
+                <div>
+                  <label className="text-[11px] font-bold text-slate-700 block mb-1.5">
+                    જમાનો પ્રકાર (Jama Type) *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setJamaCategoryInput("ADVANCE")}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                        jamaCategoryInput === "ADVANCE"
+                          ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-blue-50"
+                      }`}
+                    >
+                      💰 એડવાન્સ પેમેન્ટ (Advance)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setJamaCategoryInput("DEPOSIT")}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                        jamaCategoryInput === "DEPOSIT"
+                          ? "bg-amber-600 text-white border-amber-600 shadow-xs"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-amber-50"
+                      }`}
+                    >
+                      🛡️ ડિપોઝિટ જમા (Deposit)
+                    </button>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-[11px] font-bold text-slate-700 block mb-1">
@@ -2822,9 +2870,18 @@ function AdminPaymentStatusContent() {
                         }`}
                       >
                         <div className="space-y-0.5">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-black text-emerald-800 tabular-nums">
                               ₹{ent.amount.toLocaleString("en-IN")}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
+                                ent.category === "DEPOSIT"
+                                  ? "bg-amber-50 text-amber-800 border-amber-300"
+                                  : "bg-blue-50 text-blue-800 border-blue-200"
+                              }`}
+                            >
+                              {ent.category === "DEPOSIT" ? "🛡️ ડિપોઝિટ" : "💰 એડવાન્સ"}
                             </span>
                             <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-700 font-mono">
                               {ent.date}

@@ -55,6 +55,8 @@ import {
 } from "@/lib/slotUtils";
 import {
   Plus,
+  Minus,
+  Ban,
   Search,
   Filter,
   FileText,
@@ -423,6 +425,26 @@ function BookingsManagementContent() {
   const [selectedBookingIds, setSelectedBookingIds] = useState<string[]>([]);
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
+  // Remove Facility (-) Modal State
+  const [removeFacParty, setRemoveFacParty] = useState<PartyBookingGroup | null>(null);
+  const [removingFacId, setRemovingFacId] = useState<string | null>(null);
+  const [removeFacError, setRemoveFacError] = useState("");
+
+  // Cancellation (Full Refund / Deductible Refund) Modal State
+  const [cancelTarget, setCancelTarget] = useState<{
+    ids: string[];
+    title: string;
+    facilitySummary: string;
+    paidAmount: number;
+    eventDate: string;
+    isSupplementary?: boolean;
+  } | null>(null);
+  const [cancelMode, setCancelMode] = useState<"FULL_REFUND" | "DEDUCTIBLE_REFUND">("FULL_REFUND");
+  const [cancelDeductionAmount, setCancelDeductionAmount] = useState<string>("");
+  const [cancelRemarks, setCancelRemarks] = useState<string>("");
+  const [cancellingBooking, setCancellingBooking] = useState(false);
+  const [cancelError, setCancelError] = useState("");
 
 
   // Pagination State (Fast 25/50/100 records per page to eliminate DOM lag)
@@ -2049,7 +2071,10 @@ function BookingsManagementContent() {
     });
     setEditError("");
     setEditSuccess("");
-    const existingMeta = parseTrusteeRefFromNotes(b.notes);
+    const existingMeta =
+      parseTrusteeRefFromNotes(b.notes) ||
+      related.map((r) => parseTrusteeRefFromNotes(r.notes)).find(Boolean) ||
+      null;
     if (existingMeta) {
       setEditTrusteeType(existingMeta.discountType);
       setEditSelectedTrustee({
@@ -2230,6 +2255,17 @@ function BookingsManagementContent() {
           startDate: editFormData.startDate,
           slot: editFormData.slot.trim(),
           notes: finalEditNotes,
+          trusteeMeta:
+            editTrusteeType && editSelectedTrustee
+              ? {
+                  trusteeId: editSelectedTrustee.id,
+                  trusteeName: stripHonorificPrefix(editSelectedTrustee.nameGu || editSelectedTrustee.nameEn),
+                  trusteeNo: editSelectedTrustee.trusteeNo || undefined,
+                  roomNo: editSelectedTrustee.roomNo || undefined,
+                  isMukhya: editSelectedTrustee.isMukhya,
+                  discountType: editTrusteeType,
+                }
+              : null,
           paymentStatus: editFormData.paymentStatus,
           paymentMethod: editFormData.paymentMethod,
           paymentRefNo: editFormData.paymentRefNo.trim(),
@@ -2337,6 +2373,127 @@ function BookingsManagementContent() {
       setEditError(err.message || "Failed to save booking edits");
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const handleRemoveFacilityFromParty = async (bookingId: string) => {
+    if (!isSuperAdmin || removingFacId) return;
+    setRemovingFacId(bookingId);
+    setRemoveFacError("");
+    try {
+      const res = await fetch(`/api/bookings?id=${encodeURIComponent(bookingId)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "સુવિધા દૂર કરવામાં નિષ્ફળ (Failed to remove facility)");
+      }
+      setBookings((prev) => prev.filter((item) => item.id !== bookingId));
+      setRemoveFacParty((prev) => {
+        if (!prev) return null;
+        const remaining = prev.bookings.filter((b) => b.id !== bookingId);
+        return remaining.length > 0 ? { ...prev, bookings: remaining } : null;
+      });
+      clearAdminClientCache();
+      notifyBookingsUpdated();
+      await refreshBookings();
+    } catch (err: any) {
+      setRemoveFacError(err.message || "Error removing facility");
+    } finally {
+      setRemovingFacId(null);
+    }
+  };
+
+  const openCancelModalForParty = (party: PartyBookingGroup) => {
+    if (!isSuperAdmin) return;
+    const activeIds = party.bookings
+      .filter((b) => b.status !== "CANCELLED")
+      .map((b) => b.id);
+    if (activeIds.length === 0) return;
+    const paidSum = Number(party.totalJama || 0);
+    const firstDate = party.bookings[0]?.startDate;
+    setCancelTarget({
+      ids: activeIds,
+      title: party.customerName,
+      facilitySummary: `${party.bookings.length} સુવિધાઓ (${party.bookings[0]?.bookingNumber || ""})`,
+      paidAmount: paidSum,
+      eventDate: firstDate ? new Date(firstDate).toISOString().slice(0, 10) : "",
+      isSupplementary: false,
+    });
+    setCancelMode("FULL_REFUND");
+    setCancelDeductionAmount("");
+    setCancelRemarks("");
+    setCancelError("");
+  };
+
+  const openCancelModalForBooking = (b: any, isSupplementary = false) => {
+    if (!isSuperAdmin || b.status === "CANCELLED") return;
+    const jamaSum = parseJamaEntries(b.notes).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    const paidSum = jamaSum > 0 ? jamaSum : Number(b.totalAmount || 0);
+    setCancelTarget({
+      ids: [b.id],
+      title: b.customerName || "Booking",
+      facilitySummary: `${getBookingDisplayFacilityName(b)} (${b.bookingNumber || ""})`,
+      paidAmount: paidSum,
+      eventDate: b.startDate ? new Date(b.startDate).toISOString().slice(0, 10) : "",
+      isSupplementary,
+    });
+    setCancelMode("FULL_REFUND");
+    setCancelDeductionAmount("");
+    setCancelRemarks("");
+    setCancelError("");
+  };
+
+  const handleConfirmCancelBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTarget || cancellingBooking) return;
+    const deductAmt = cancelMode === "DEDUCTIBLE_REFUND" ? Number(cancelDeductionAmount || 0) : 0;
+    if (cancelMode === "DEDUCTIBLE_REFUND") {
+      if (isNaN(deductAmt) || deductAmt <= 0) {
+        setCancelError("કૃપા કરીને માન્ય કપાત રકમ (Deduction Amount) દાખલ કરો.");
+        return;
+      }
+      if (!cancelRemarks.trim()) {
+        setCancelError("કૃપા કરીને કપાતનું કારણ / રિમાર્ક્સ લખો.");
+        return;
+      }
+    }
+    const refundAmt = Math.max(0, Number(cancelTarget.paidAmount || 0) - deductAmt);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const cancellationRecord = {
+      type: cancelMode,
+      deductionAmount: deductAmt,
+      refundAmount: refundAmt,
+      totalPaidBefore: Number(cancelTarget.paidAmount || 0),
+      date: todayStr,
+      remarks: cancelRemarks.trim() || (cancelMode === "FULL_REFUND" ? "સમય મર્યાદામાં રદ (Full Refund)" : "રદ કપાત"),
+    };
+
+    setCancellingBooking(true);
+    setCancelError("");
+    try {
+      const res = await fetch("/api/bookings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: cancelTarget.ids[0],
+          ids: cancelTarget.ids,
+          status: "CANCELLED",
+          cancellationRecord,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "બુકિંગ રદ કરવામાં નિષ્ફળ");
+      }
+      setCancelTarget(null);
+      clearAdminClientCache();
+      notifyBookingsUpdated();
+      await refreshBookings();
+    } catch (err: any) {
+      setCancelError(err.message || "Error cancelling booking");
+    } finally {
+      setCancellingBooking(false);
     }
   };
 
@@ -3493,6 +3650,20 @@ function BookingsManagementContent() {
                           {isSuperAdmin && (
                             <button
                               type="button"
+                              onClick={() => {
+                                setRemoveFacError("");
+                                setRemoveFacParty(party);
+                              }}
+                              title="આ પાર્ટીમાંથી કોઈ સુવિધા દૂર કરો (Remove Facility)"
+                              className="p-1.5 rounded-lg text-rose-700 hover:text-rose-900 bg-rose-50 hover:bg-rose-100 border border-rose-200 shadow-2xs transition cursor-pointer"
+                            >
+                              <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
+                            </button>
+                          )}
+
+                          {isSuperAdmin && (
+                            <button
+                              type="button"
                               onClick={() => openAddFacilityToParty(party)}
                               title="આ પાર્ટી માટે વધુ સુવિધા ઉમેરો (Add More Facilities to Party)"
                               className="p-1.5 rounded-lg text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 shadow-2xs transition cursor-pointer"
@@ -3527,6 +3698,18 @@ function BookingsManagementContent() {
                               className="p-1.5 rounded-lg text-slate-600 hover:text-amber-700 bg-white hover:bg-amber-50 border border-slate-200 shadow-2xs transition cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5 text-amber-600" />
+                            </button>
+                          )}
+
+                          {isSuperAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => openCancelModalForParty(party)}
+                              title="બુકિંગ રદ કરો — પૂર્ણ અથવા કપાત સાથે રિફંડ (Cancel Booking)"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-orange-800 hover:text-orange-950 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[11px] font-bold shadow-2xs transition cursor-pointer"
+                            >
+                              <Ban className="w-3 h-3" />
+                              <span>રદ કરો</span>
                             </button>
                           )}
 
@@ -4202,6 +4385,11 @@ function BookingsManagementContent() {
                                 કસ્ટમ
                               </span>
                             )}
+                            {b.status === "CANCELLED" && (
+                              <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200 font-black">
+                                રદ થયેલ (CANCELLED)
+                              </span>
+                            )}
                           </td>
                           <td className="p-3 border-r border-slate-100 whitespace-nowrap">
                             <div className="font-bold text-slate-800">
@@ -4238,6 +4426,16 @@ function BookingsManagementContent() {
                                   >
                                     Edit
                                   </button>
+                                  {b.status !== "CANCELLED" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openCancelModalForBooking(b, true)}
+                                      className="px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 font-bold text-[11px] cursor-pointer"
+                                      title="સપ્લીમેન્ટરી બુકિંગ રદ કરો (Cancel)"
+                                    >
+                                      રદ કરો
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteClick(b)}
@@ -8057,6 +8255,218 @@ function BookingsManagementContent() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {removeFacParty && isSuperAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-black text-slate-900">
+                  ➖ સુવિધા દૂર કરો (Remove Facility)
+                </h3>
+                <p className="text-xs font-semibold text-slate-600 mt-0.5">
+                  પાર્ટી: {removeFacParty.customerName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRemoveFacParty(null)}
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {removeFacError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800">
+                {removeFacError}
+              </div>
+            )}
+
+            <p className="text-xs text-slate-600 font-medium">
+              નીચેમાંથી જે સુવિધા બુકિંગમાંથી કાઢવી હોય તેની સામે &quot;દૂર કરો&quot; પર ક્લિક કરો. બાકીની સુવિધાઓ યથાવત રહેશે.
+            </p>
+
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {removeFacParty.bookings.map((facB: any) => (
+                <div
+                  key={facB.id}
+                  className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-slate-900 truncate">
+                      {getBookingDisplayFacilityName(facB)}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500 mt-0.5">
+                      {facB.bookingNumber} •{" "}
+                      {new Date(facB.startDate).toLocaleDateString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}{" "}
+                      • {facB.slot} • ₹{Number(facB.totalAmount || 0).toLocaleString("en-IN")}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={removingFacId === facB.id}
+                    onClick={() => handleRemoveFacilityFromParty(facB.id)}
+                    className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold shrink-0 cursor-pointer"
+                  >
+                    {removingFacId === facB.id ? "દૂર થઈ રહ્યું છે..." : "દૂર કરો"}
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setRemoveFacParty(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
+              >
+                બંધ કરો (Close)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cancelTarget && isSuperAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <form
+            onSubmit={handleConfirmCancelBooking}
+            className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+                  <Ban className="w-5 h-5 text-orange-600" />
+                  <span>બુકિંગ રદ કરો (Cancel Booking)</span>
+                </h3>
+                <p className="text-xs font-semibold text-slate-600 mt-0.5">
+                  {cancelTarget.title} • {cancelTarget.facilitySummary}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {cancelError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800">
+                {cancelError}
+              </div>
+            )}
+
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+              <span className="font-bold text-slate-600">કુલ જમા રકમ (Paid / Jama):</span>
+              <span className="font-black text-slate-900 text-sm">
+                ₹{Number(cancelTarget.paidAmount || 0).toLocaleString("en-IN")}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCancelMode("FULL_REFUND")}
+                className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
+                  cancelMode === "FULL_REFUND"
+                    ? "bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200"
+                    : "bg-white border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                <div className="text-xs font-black text-emerald-900">
+                  ✅ પૂર્ણ રિફંડ (Full Refund)
+                </div>
+                <div className="text-[11px] text-slate-600 mt-0.5">
+                  સમય મર્યાદામાં રદ — કોઈ પેનલ્ટી / કપાત નહીં
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCancelMode("DEDUCTIBLE_REFUND")}
+                className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
+                  cancelMode === "DEDUCTIBLE_REFUND"
+                    ? "bg-orange-50 border-orange-500 ring-2 ring-orange-200"
+                    : "bg-white border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                <div className="text-xs font-black text-orange-900">
+                  ✂️ કપાત સાથે રિફંડ (Deductible)
+                </div>
+                <div className="text-[11px] text-slate-600 mt-0.5">
+                  સમય મર્યાદા બહાર રદ — પેનલ્ટી કાપી સમાજ આવકમાં જમા
+                </div>
+              </button>
+            </div>
+
+            {cancelMode === "DEDUCTIBLE_REFUND" && (
+              <div className="space-y-3 p-3.5 rounded-2xl bg-orange-50/60 border border-orange-200">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                    કપાત / પેનલ્ટી રકમ (₹ Deduction → Samaj Income) *
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    value={cancelDeductionAmount}
+                    onChange={(e) => setCancelDeductionAmount(e.target.value)}
+                    placeholder="દા.ત. 5000"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-orange-300 text-sm font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  />
+                </div>
+                <div className="flex items-center justify-between text-xs font-bold bg-white px-3 py-2 rounded-xl border border-orange-200">
+                  <span className="text-slate-600">પાર્ટીને પરત કરવાની રકમ (Refund):</span>
+                  <span className="text-emerald-800 font-black">
+                    ₹
+                    {Math.max(
+                      0,
+                      Number(cancelTarget.paidAmount || 0) - Number(cancelDeductionAmount || 0)
+                    ).toLocaleString("en-IN")}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                કારણ / રિમાર્ક્સ (Remarks){cancelMode === "DEDUCTIBLE_REFUND" ? " *" : ""}
+              </label>
+              <textarea
+                rows={2}
+                value={cancelRemarks}
+                onChange={(e) => setCancelRemarks(e.target.value)}
+                placeholder="રદ કરવાનું કારણ લખો (Audit કપાત ખાતાવહીમાં દેખાશે)..."
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                પાછા જાઓ
+              </button>
+              <button
+                type="submit"
+                disabled={cancellingBooking}
+                className="px-5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-xs font-black shadow-md cursor-pointer"
+              >
+                {cancellingBooking ? "રદ થઈ રહ્યું છે..." : "બુકિંગ રદ કન્ફર્મ કરો"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

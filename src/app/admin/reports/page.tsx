@@ -44,7 +44,7 @@ function AuditReportsContent() {
   const [selectedMonth, setSelectedMonth] = useState<string>("ALL");
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState(partyParam);
-  const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS" | "DEPOSIT_LEDGER" | "SUPPLEMENTARY" | "ARRANGER_PRINT" | "AGM_REPORT">("PARTY_WISE");
+  const [activeLedgerTab, setActiveLedgerTab] = useState<"PARTY_WISE" | "SINGLE_SLOTS" | "DEPOSIT_LEDGER" | "DEDUCTION_LEDGER" | "SUPPLEMENTARY" | "ARRANGER_PRINT" | "AGM_REPORT">("PARTY_WISE");
   const [arrangerFromDate, setArrangerFromDate] = useState<string>("");
   const [arrangerToDate, setArrangerToDate] = useState<string>("");
   const [arrangerPrintLang, setArrangerPrintLang] = useState<"EN" | "GU">("EN");
@@ -511,6 +511,20 @@ function AuditReportsContent() {
     };
   }, [depositLedgerRows]);
 
+  const deductionLedgerRows = useMemo(() => {
+    const rows: any[] = data?.deductionLedger || [];
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        (r.partyName || "").toLowerCase().includes(q) ||
+        (r.customerPhone || "").toLowerCase().includes(q) ||
+        (r.bookingNumber || "").toLowerCase().includes(q) ||
+        (r.remarks || "").toLowerCase().includes(q) ||
+        (r.cancelledAt || "").toLowerCase().includes(q)
+    );
+  }, [data, searchQuery]);
+
   // Recalculated dynamic sums for Single Bookings Table Footer
   const singleTotals = useMemo(() => {
     let gross = 0;
@@ -731,8 +745,8 @@ function AuditReportsContent() {
             ₹{(data?.summary?.totalIncome ?? data?.summary?.netRevenue ?? 0).toLocaleString("en-IN")}
           </div>
           <div className="text-[10px] text-emerald-700 mt-1 font-bold">
-            {data?.summary?.totalDepositsForfeited > 0
-              ? `(ડિપોઝિટ આવક: +₹${Number(data.summary.totalDepositsForfeited).toLocaleString("en-IN")})`
+            {data?.summary?.totalDepositsForfeited > 0 || data?.summary?.totalCancellationIncome > 0
+              ? `(${data?.summary?.totalDepositsForfeited > 0 ? `ડિપોઝિટ: +₹${Number(data.summary.totalDepositsForfeited).toLocaleString("en-IN")}` : ""}${data?.summary?.totalDepositsForfeited > 0 && data?.summary?.totalCancellationIncome > 0 ? " • " : ""}${data?.summary?.totalCancellationIncome > 0 ? `રદ કપાત: +₹${Number(data.summary.totalCancellationIncome).toLocaleString("en-IN")}` : ""})`
               : "બધા બુકિંગ્સની ચોખ્ખી આવક"}
           </div>
         </div>
@@ -777,7 +791,7 @@ function AuditReportsContent() {
             ₹{(data?.summary?.totalReceivedJama || 0).toLocaleString("en-IN")}
           </div>
           <div className="text-[10px] text-emerald-700 mt-1 font-medium">
-            ખાતાવહીમાં જમા થયેલ
+            એડવાન્સ: ₹{(data?.summary?.totalAdvanceJama ?? data?.summary?.totalReceivedJama ?? 0).toLocaleString("en-IN")} • ડિપોઝિટ: ₹{(data?.summary?.totalDepositJama || 0).toLocaleString("en-IN")}
           </div>
         </div>
 
@@ -989,6 +1003,18 @@ function AuditReportsContent() {
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
                 <span>ડિપોઝિટ ખાતાવહી ({depositLedgerRows.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveLedgerTab("DEDUCTION_LEDGER")}
+                className={`px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                  activeLedgerTab === "DEDUCTION_LEDGER"
+                    ? "bg-orange-600 text-white shadow-2xs border border-orange-700"
+                    : "text-orange-900 bg-orange-50/70 hover:bg-orange-100"
+                }`}
+              >
+                <span>✂️ કપાત ખાતાવહી ({deductionLedgerRows.length})</span>
               </button>
 
               <button
@@ -1865,6 +1891,96 @@ function AuditReportsContent() {
           </div>
         )}
 
+        {/* VIEW 3.5: DEDUCTION LEDGER (CANCELLED BOOKINGS PENALTY / REFUND HISTORY) */}
+        {activeLedgerTab === "DEDUCTION_LEDGER" && (
+          <div className="space-y-4 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-orange-50 border border-orange-200 rounded-xl p-3">
+              <div>
+                <h3 className="text-sm font-black text-orange-950">
+                  ✂️ રદ બુકિંગ કપાત ખાતાવહી (Cancellation Deduction Ledger)
+                </h3>
+                <p className="text-[11px] text-orange-800 font-medium">
+                  રદ થયેલા બુકિંગ્સની પેનલ્ટી કપાત સમાજની આવકમાં ઉમેરાયેલ છે (રદ બુકિંગનું ભાડું આવકમાંથી બાદ કરેલ છે).
+                </p>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] font-bold text-orange-800">કુલ કપાત આવક (Samaj Income)</div>
+                <div className="text-lg font-black text-emerald-900 font-mono">
+                  ₹{(data?.summary?.totalCancellationIncome || 0).toLocaleString("en-IN")}
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-700">
+                  <tr>
+                    <th className="p-3 border-r border-slate-200 text-center w-10">#</th>
+                    <th className="p-3 border-r border-slate-200 whitespace-nowrap">તારીખ (Date)</th>
+                    <th className="p-3 border-r border-slate-200">પાર્ટીનું નામ (Party Name)</th>
+                    <th className="p-3 border-r border-slate-200">રદ પ્રકાર (Type)</th>
+                    <th className="p-3 border-r border-slate-200 text-right">કપાત / આવક (₹)</th>
+                    <th className="p-3 border-r border-slate-200 text-right">રિફંડ રકમ (₹)</th>
+                    <th className="p-3">રિમાર્ક્સ / કારણ (Remarks)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {deductionLedgerRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="p-8 text-center text-slate-400 font-medium">
+                        હજુ સુધી કોઈ રદ / કપાત એન્ટ્રી નથી.
+                      </td>
+                    </tr>
+                  ) : (
+                    deductionLedgerRows.map((row, idx) => (
+                      <tr key={row.id || idx} className="hover:bg-orange-50/30">
+                        <td className="p-3 border-r border-slate-100 text-center font-mono text-slate-500">
+                          {idx + 1}
+                        </td>
+                        <td className="p-3 border-r border-slate-100 whitespace-nowrap">
+                          <div className="font-bold text-slate-800">{row.cancelledAt || "-"}</div>
+                          {row.eventDate && (
+                            <div className="text-[10px] text-slate-500">પ્રસંગ: {row.eventDate}</div>
+                          )}
+                        </td>
+                        <td className="p-3 border-r border-slate-100">
+                          <div className="font-black text-slate-900">{row.partyName}</div>
+                          <div className="text-[10px] text-slate-500 font-mono">
+                            {row.bookingNumber}
+                            {row.customerPhone && row.customerPhone !== "0000000000" ? ` • ${row.customerPhone}` : ""}
+                          </div>
+                        </td>
+                        <td className="p-3 border-r border-slate-100 whitespace-nowrap">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                              row.type === "DEDUCTIBLE_REFUND"
+                                ? "bg-orange-50 text-orange-900 border-orange-300"
+                                : "bg-emerald-50 text-emerald-900 border-emerald-200"
+                            }`}
+                          >
+                            {row.type === "DEDUCTIBLE_REFUND"
+                              ? "✂️ કપાત સાથે રિફંડ"
+                              : "✅ પૂર્ણ રિફંડ"}
+                          </span>
+                        </td>
+                        <td className="p-3 border-r border-slate-100 text-right font-mono font-black text-emerald-800 whitespace-nowrap">
+                          ₹{Number(row.deductionAmount || 0).toLocaleString("en-IN")}
+                        </td>
+                        <td className="p-3 border-r border-slate-100 text-right font-mono font-bold text-slate-700 whitespace-nowrap">
+                          ₹{Number(row.refundAmount || 0).toLocaleString("en-IN")}
+                        </td>
+                        <td className="p-3 text-slate-700 font-medium">
+                          {row.remarks || "-"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         {/* VIEW 5: DATE-WISE ARRANGER PRINT SCHEDULE (DATE, NAME, MOBILE, FACILITY, PRASANG) */}
         {activeLedgerTab === "ARRANGER_PRINT" && (
           <div className="space-y-4 p-4 print:p-0">
@@ -2046,19 +2162,32 @@ function AuditReportsContent() {
                         if (s.includes("ac room") && s.includes("3")) return "એસી રૂમ — ૩";
                         return n;
                       };
+                      const formatSlotTo24Hour = (sl: string) => {
+                        const raw = String(sl || "").trim();
+                        if (!raw) return "";
+                        if (raw.toLowerCase().includes("whole day") || raw === "FULL_DAY") {
+                          return "Whole Day (09:00 - 08:00 Next Day)";
+                        }
+                        return raw.replace(
+                          /(\d{1,2}):(\d{2})\s*(AM|PM)/gi,
+                          (_m, hStr, minStr, ap) => {
+                            let h = parseInt(hStr, 10);
+                            const upper = ap.toUpperCase();
+                            if (upper === "PM" && h < 12) h += 12;
+                            if (upper === "AM" && h === 12) h = 0;
+                            return `${String(h).padStart(2, "0")}:${minStr}`;
+                          }
+                        );
+                      };
                       const toGuSlot = (sl: string) => {
-                        const s = String(sl || "");
+                        const s = formatSlotTo24Hour(sl);
                         if (!s) return "";
-                        if (s.toLowerCase().includes("whole day") || s === "FULL_DAY") {
-                          return "આખો દિવસ (સવારે ૦૯:૦૦ થી બીજા દિવસે ૦૮:૦૦)";
+                        if (s.toLowerCase().includes("whole day")) {
+                          return "આખો દિવસ (09:00 થી બીજા દિવસે 08:00)";
                         }
                         return s
-                          .replace(/\bAM\b/gi, "સવારે")
-                          .replace(/\bPM\b/gi, "બપોરે/સાંજે")
-                          .replace(/Next Day/gi, "બીજા દિવસે")
-                          .replace(/Morning/gi, "સવાર")
-                          .replace(/Evening/gi, "સાંજ")
-                          .replace(/Night/gi, "રાત્રિ");
+                          .replace(/\s*-\s*/g, " થી ")
+                          .replace(/Next Day/gi, "બીજા દિવસે");
                       };
                       const toGuEvent = (ev: string) => {
                         const s = String(ev || "").trim().toLowerCase();
@@ -2124,7 +2253,7 @@ function AuditReportsContent() {
                                 const slotText =
                                   arrangerPrintLang === "GU"
                                     ? toGujaratiDigits(toGuSlot(f.slot))
-                                    : f.slot;
+                                    : formatSlotTo24Hour(f.slot);
                                 return (
                                   <div
                                     key={fIdx}

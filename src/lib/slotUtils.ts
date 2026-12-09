@@ -412,10 +412,49 @@ export interface JamaEntry {
   id: string;
   amount: number;
   date: string; // YYYY-MM-DD
+  category?: "ADVANCE" | "DEPOSIT"; // Advance/Rent payment vs Deposit payment
   method?: string; // CASH_AT_OFFICE | UPI_BANK_TRANSFER | CHEQUE | ONLINE
   refNo?: string;
   notes?: string;
   createdAt?: string;
+}
+
+export interface CancellationRecord {
+  type: "FULL_REFUND" | "DEDUCTIBLE_REFUND";
+  deductionAmount: number;
+  refundAmount: number;
+  totalPaidBefore: number;
+  date: string; // YYYY-MM-DD
+  remarks: string;
+  performedBy?: string;
+  createdAt?: string;
+}
+
+export function parseCancellationRecord(notesText?: string | null): CancellationRecord | null {
+  if (!notesText) return null;
+  const match = String(notesText).match(/<!--CANCELLATION_RECORD:([\s\S]*?)-->/);
+  if (!match) return null;
+  try {
+    const parsed = JSON.parse(match[1]);
+    if (parsed && typeof parsed === "object") {
+      return parsed as CancellationRecord;
+    }
+  } catch {
+    // Ignore malformed tag
+  }
+  return null;
+}
+
+export function setCancellationRecordInNotes(
+  notesText: string | null | undefined,
+  record: CancellationRecord | null
+): string {
+  const base = String(notesText || "")
+    .replace(/<!--CANCELLATION_RECORD:[\s\S]*?-->/g, "")
+    .trim();
+  if (!record) return base;
+  const tag = `<!--CANCELLATION_RECORD:${JSON.stringify(record)}-->`;
+  return base ? `${base}\n${tag}` : tag;
 }
 
 export type DepositStatus =
@@ -552,6 +591,7 @@ export function getCleanNotesWithoutTags(notesText?: string | null): string {
     .replace(/<!--JAMA_ENTRIES:[\s\S]*?-->/g, "")
     .replace(/<!--DEPOSIT_RECORD:[\s\S]*?-->/g, "")
     .replace(/<!--TRUSTEE_REF:[\s\S]*?-->/g, "")
+    .replace(/<!--CANCELLATION_RECORD:[\s\S]*?-->/g, "")
     .replace(/\[Ground Floor Hall: (AC|Non-AC)\]/g, "")
     .trim();
 }
@@ -1039,6 +1079,8 @@ export interface PartyBookingGroup {
   net: number;
   jamaEntries: JamaEntry[];
   totalJama: number;
+  advanceJamaTotal: number;
+  depositJamaTotal: number;
   netRemaining: number;
   paymentStatus: "PAID" | "PARTIAL" | "PENDING";
   latestJamaDate?: string;
@@ -1138,6 +1180,8 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
         net: 0,
         jamaEntries: [],
         totalJama: 0,
+        advanceJamaTotal: 0,
+        depositJamaTotal: 0,
         netRemaining: 0,
         paymentStatus: "PENDING",
       };
@@ -1289,7 +1333,15 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
     );
     g.jamaEntries = jamaList;
 
-    const totalJama = jamaList.reduce((acc, ent) => acc + (Number(ent.amount) || 0), 0);
+    const advanceJama = jamaList
+      .filter((ent) => ent.category !== "DEPOSIT")
+      .reduce((acc, ent) => acc + (Number(ent.amount) || 0), 0);
+    const depositJama = jamaList
+      .filter((ent) => ent.category === "DEPOSIT")
+      .reduce((acc, ent) => acc + (Number(ent.amount) || 0), 0);
+    const totalJama = advanceJama + depositJama;
+    g.advanceJamaTotal = advanceJama;
+    g.depositJamaTotal = depositJama;
     g.totalJama = totalJama;
 
     // Net Remaining = Net - Total Jama

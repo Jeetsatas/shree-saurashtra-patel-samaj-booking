@@ -1443,8 +1443,8 @@ export default function AdminCalendarPage() {
         </div>
       )}
 
-      {/* VIEW-ONLY ADMIN: 8 Facilities Availability Table & Mini Calendar Trigger */}
-      {!isSuper && currentUser && viewMode === "MONTH" && facilities.length > 0 && (
+      {/* ALL ADMINS: 8 Facilities Availability Table & Mini Calendar Trigger */}
+      {currentUser && viewMode === "MONTH" && facilities.length > 0 && (
         <div className="bg-white rounded-3xl border-2 border-slate-200 shadow-sm overflow-hidden">
           <div className="px-4 sm:px-6 py-4 bg-gradient-to-r from-slate-50 via-emerald-50/30 to-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -1598,8 +1598,8 @@ export default function AdminCalendarPage() {
         </div>
       )}
 
-      {/* VIEW-ONLY ADMIN: Available-Only Mini Calendar Modal */}
-      {!isSuper && miniCalFacility && (() => {
+      {/* ALL ADMINS: Available-Only Mini Calendar Modal */}
+      {miniCalFacility && (() => {
         const mYear = miniCalMonthDate.getFullYear();
         const mMonth = miniCalMonthDate.getMonth();
         const mDaysInMonth = new Date(mYear, mMonth + 1, 0).getDate();
