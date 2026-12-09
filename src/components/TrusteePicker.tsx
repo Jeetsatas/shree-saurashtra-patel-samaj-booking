@@ -41,15 +41,23 @@ export default function TrusteePicker({
     [bookings, excludeBookingIds]
   );
 
+  // Real usage map (including currently edited booking) for accurate 1/3, 2/3, 3/3 display
+  const displayUsageMap = useMemo(
+    () => computeTrusteeUsageMap(bookings, []),
+    [bookings]
+  );
+
   const selectedItem = useMemo(
     () => TRUSTEE_MASTER_LIST.find((t) => t.id === selectedTrusteeId) || null,
     [selectedTrusteeId]
   );
 
   const selectedLimitInfo = useMemo(() => {
-    if (!selectedItem) return { allowed: true, usedCount: 0, remaining: TRUSTEE_REF_ANNUAL_LIMIT };
+    if (!selectedItem) {
+      return { allowed: true, usedCount: 0, displayUsedCount: 0, remaining: TRUSTEE_REF_ANNUAL_LIMIT };
+    }
     if (mode !== "TRUSTEE_REF") {
-      return { allowed: true, usedCount: 0, remaining: 999 };
+      return { allowed: true, usedCount: 0, displayUsedCount: 0, remaining: 999 };
     }
     const info = checkTrusteeRefLimit(
       bookings,
@@ -57,12 +65,14 @@ export default function TrusteePicker({
       eventYear,
       excludeBookingIds
     );
+    const displayUsedCount = displayUsageMap[selectedItem.id]?.[eventYear]?.refEvents?.length || 0;
     return {
       allowed: info.allowed,
       usedCount: info.usedCount,
+      displayUsedCount,
       remaining: info.remaining,
     };
-  }, [selectedItem, mode, bookings, eventYear, excludeBookingIds]);
+  }, [selectedItem, mode, bookings, eventYear, excludeBookingIds, displayUsageMap]);
 
   const filteredResults = useMemo(() => {
     const filterType = mode === "ROOM_DONOR" ? "ROOM_DONOR" : "TRUSTEE";
@@ -147,7 +157,7 @@ export default function TrusteePicker({
               selectedLimitInfo.allowed ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-black">
                   <CheckCircle2 className="w-3 h-3" />
-                  {selectedLimitInfo.usedCount}/{TRUSTEE_REF_ANNUAL_LIMIT} વપરાયેલ
+                  {selectedLimitInfo.displayUsedCount}/{TRUSTEE_REF_ANNUAL_LIMIT} વપરાયેલ
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
@@ -189,10 +199,14 @@ export default function TrusteePicker({
                 filteredResults.map((item) => {
                   const used =
                     mode === "TRUSTEE_REF"
+                      ? displayUsageMap[item.id]?.[eventYear]?.refEvents?.length || 0
+                      : 0;
+                  const limitUsed =
+                    mode === "TRUSTEE_REF"
                       ? usageMap[item.id]?.[eventYear]?.refEvents?.length || 0
                       : 0;
                   const isFull =
-                    mode === "TRUSTEE_REF" && used >= TRUSTEE_REF_ANNUAL_LIMIT;
+                    mode === "TRUSTEE_REF" && limitUsed >= TRUSTEE_REF_ANNUAL_LIMIT;
                   return (
                     <button
                       key={item.id}

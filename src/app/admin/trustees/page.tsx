@@ -18,8 +18,14 @@ import {
   Calendar,
   Sparkles,
   ExternalLink,
+  RotateCcw,
 } from "lucide-react";
-import { getAdminCachedData, swrAdminFetcher } from "@/lib/admin-client-cache";
+import {
+  getAdminCachedData,
+  swrAdminFetcher,
+  clearAdminClientCache,
+  notifyBookingsUpdated,
+} from "@/lib/admin-client-cache";
 import {
   TRUSTEE_MASTER_LIST,
   TRUSTEE_REF_ANNUAL_LIMIT,
@@ -43,9 +49,10 @@ export default function TrusteeCrmPage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [filterMode, setFilterMode] = useState<CrmFilter>("ALL");
   const [page, setPage] = useState<number>(1);
+  const [resettingQuota, setResettingQuota] = useState<boolean>(false);
   const pageSize = 40;
 
-  const { data: swrBookingsData, isLoading } = useSWR<any>(
+  const { data: swrBookingsData, isLoading, mutate: mutateBookings } = useSWR<any>(
     "/api/bookings",
     swrAdminFetcher,
     {
@@ -61,6 +68,41 @@ export default function TrusteeCrmPage() {
   );
 
   const usageMap = useMemo(() => computeTrusteeUsageMap(bookings), [bookings]);
+
+  const handleResetTrusteeQuota = async (trusteeId: string, trusteeName: string, year: number) => {
+    const events = usageMap[trusteeId]?.[year]?.refEvents || [];
+    const bookingIds = Array.from(new Set(events.flatMap((ev) => ev.bookingIds || [])));
+    if (bookingIds.length === 0) return;
+
+    const ok = window.confirm(
+      `શું તમે "${trusteeName}" ના વર્ષ ${year} ના તમામ ${events.length} રેફરન્સ રીસેટ કરીને 0/${TRUSTEE_REF_ANNUAL_LIMIT} કરવા માંગો છો?`
+    );
+    if (!ok) return;
+
+    setResettingQuota(true);
+    try {
+      const res = await fetch("/api/bookings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: bookingIds[0],
+          ids: bookingIds,
+          trusteeMeta: null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "રીસેટ કરવામાં નિષ્ફળ");
+      }
+      clearAdminClientCache();
+      notifyBookingsUpdated();
+      await mutateBookings();
+    } catch (err: any) {
+      alert(err.message || "Error resetting trustee quota");
+    } finally {
+      setResettingQuota(false);
+    }
+  };
 
   const counts = useMemo(() => {
     let trustees = 0;
@@ -446,17 +488,31 @@ export default function TrusteeCrmPage() {
                           અમર્યાદિત
                         </span>
                       ) : (
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black font-mono ${
-                            isLimit
-                              ? "bg-rose-100 text-rose-800 border border-rose-300"
-                              : refUsed > 0
-                              ? "bg-amber-100 text-amber-900 border border-amber-300"
-                              : "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                          }`}
-                        >
-                          Ref: {refUsed}/{TRUSTEE_REF_ANNUAL_LIMIT}
-                        </span>
+                        <div className="flex flex-col items-end gap-0.5">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black font-mono ${
+                              isLimit
+                                ? "bg-rose-100 text-rose-800 border border-rose-300"
+                                : refUsed > 0
+                                ? "bg-amber-100 text-amber-900 border border-amber-300"
+                                : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                            }`}
+                          >
+                            Ref: {refUsed}/{TRUSTEE_REF_ANNUAL_LIMIT}
+                          </span>
+                          {refUsed === 0 &&
+                            Object.entries(usageMap[item.id] || {})
+                              .filter(([yr, val]) => Number(yr) !== selectedYear && (val?.refEvents?.length || 0) > 0)
+                              .slice(0, 1)
+                              .map(([yr, val]) => (
+                                <span
+                                  key={yr}
+                                  className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200"
+                                >
+                                  {yr}: {val.refEvents.length}/{TRUSTEE_REF_ANNUAL_LIMIT}
+                                </span>
+                              ))}
+                        </div>
                       )}
                     </div>
                   </button>
@@ -556,13 +612,31 @@ export default function TrusteeCrmPage() {
                         : "bg-amber-50/70 border-amber-300"
                     }`}
                   >
-                    <div className="flex items-center justify-between text-xs font-black">
+                    <div className="flex items-center justify-between text-xs font-black gap-2">
                       <span className="text-slate-900">
                         ટ્રસ્ટી રેફરન્સ ક્વોટા ({selectedYear})
                       </span>
-                      <span className="font-mono text-sm">
-                        {selectedUsage.refEvents.length} / {TRUSTEE_REF_ANNUAL_LIMIT}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm">
+                          {selectedUsage.refEvents.length} / {TRUSTEE_REF_ANNUAL_LIMIT}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={resettingQuota || selectedUsage.refEvents.length === 0}
+                          onClick={() =>
+                            handleResetTrusteeQuota(
+                              selectedTrustee.id,
+                              stripHonorificPrefix(selectedTrustee.nameGu || selectedTrustee.nameEn),
+                              selectedYear
+                            )
+                          }
+                          title="ટેસ્ટિંગ માટે આ ટ્રસ્ટીનો રેફરન્સ ક્વોટા 0/3 પર રીસેટ કરો (Reset to 0/3)"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>{resettingQuota ? "..." : "રીસેટ (0/3)"}</span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* 3-slot visual bar */}
