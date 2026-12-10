@@ -1786,13 +1786,13 @@ function AdminPaymentStatusContent() {
                                   </span>
                                 </div>
 
-                                {/* 3. Cleaning & Optional Services */}
-                                <div className={`p-2 rounded-lg border ${party.cleaningDaysCount > 0 || party.servicesAmount > 0 ? "bg-emerald-50/80 border-emerald-200" : "bg-white/60 border-slate-200/70"}`}>
+                                {/* 3. Cleaning & Optional Services + Decoration */}
+                                <div className={`p-2 rounded-lg border ${party.cleaningDaysCount > 0 || party.servicesAmount > 0 || party.decorationAmount > 0 ? "bg-emerald-50/80 border-emerald-200" : "bg-white/60 border-slate-200/70"}`}>
                                   <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
                                     ૩. ✨ સફાઈ / સેવાઓ
                                   </span>
                                   <span className="text-base sm:text-lg font-black text-emerald-950 tabular-nums">
-                                    ₹{party.servicesAmount.toLocaleString("en-IN")}
+                                    ₹{(party.servicesAmount + (party.decorationAmount || 0)).toLocaleString("en-IN")}
                                   </span>
                                   <span
                                     className="text-[10px] text-emerald-700 font-semibold block truncate"
@@ -1804,8 +1804,15 @@ function AdminPaymentStatusContent() {
                                         : `${party.cleaningDaysCount} દિવસ સફાઈ સેવા`
                                       : party.servicesAmount > 0
                                         ? "Cleaning / Add-on"
-                                        : "લાગુ નથી (₹0)"}
+                                        : party.decorationAmount > 0
+                                          ? `${party.decorationLabel || "Included decoration charges"}`
+                                          : "લાગુ નથી (₹0)"}
                                   </span>
+                                  {party.decorationAmount > 0 && (
+                                    <span className="text-[9px] font-bold text-pink-800 bg-pink-50 border border-pink-200 px-1.5 py-0.2 rounded inline-block mt-0.5">
+                                      🎀 {party.decorationLabel || "Included decoration charges"}: ₹{party.decorationAmount.toLocaleString("en-IN")}
+                                    </span>
+                                  )}
                                   {party.waivedServicesAmount > 0 && (
                                     <span className="text-[9px] font-bold text-purple-800 block">
                                       માફી: -₹{party.waivedServicesAmount.toLocaleString("en-IN")}
@@ -3752,6 +3759,12 @@ function AdminPaymentStatusContent() {
                       <span className="font-mono font-bold">+₹{viewingParty.servicesAmount.toLocaleString("en-IN")}</span>
                     </div>
                   </>
+                )}
+                {viewingParty.decorationAmount > 0 && (
+                  <div className="flex justify-between text-pink-800 text-xs font-semibold">
+                    <span>🎀 {viewingParty.decorationLabel || "Included decoration charges"}:</span>
+                    <span className="font-mono font-bold">+₹{viewingParty.decorationAmount.toLocaleString("en-IN")}</span>
+                  </div>
                 )}
                 <div className="flex justify-between text-slate-700">
                   <span>કુલ રકમ (Total Rent):</span>

@@ -52,6 +52,8 @@ import {
   parseDepositRecord,
   updateBookingNotesWithTags,
   getBookingDisplayFacilityName,
+  parseDecorationCharge,
+  setDecorationChargeInNotes,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -195,9 +197,15 @@ function BookingsManagementContent() {
   const [formData, setFormData] = useState(initialBookingFormData);
   const [customDeposit, setCustomDeposit] = useState<number | null>(null);
   const [customServicesAmount, setCustomServicesAmount] = useState<number | null>(null);
+  const [includeDecoration, setIncludeDecoration] = useState<boolean>(false);
+  const [decorationLabel, setDecorationLabel] = useState<string>("Included decoration charges");
+  const [decorationAmountInput, setDecorationAmountInput] = useState<string>("");
   const [selectedTrustee, setSelectedTrustee] = useState<TrusteeMasterItem | null>(null);
   const [editTrusteeType, setEditTrusteeType] = useState<"" | TrusteeDiscountType>("");
   const [editSelectedTrustee, setEditSelectedTrustee] = useState<TrusteeMasterItem | null>(null);
+  const [editIncludeDecoration, setEditIncludeDecoration] = useState<boolean>(false);
+  const [editDecorationLabel, setEditDecorationLabel] = useState<string>("Included decoration charges");
+  const [editDecorationAmountInput, setEditDecorationAmountInput] = useState<string>("");
 
   // Supplementary Booking (Temp / Free-Slot Manual Entry) States
   const [newBookingMode, setNewBookingMode] = useState<"REGULAR" | "SUPPLEMENTARY">("REGULAR");
@@ -516,6 +524,9 @@ function BookingsManagementContent() {
     setCustomServicesAmount(null);
     setSelectedTrustee(null);
     setCustomServicesAmount(null);
+    setIncludeDecoration(false);
+    setDecorationLabel("Included decoration charges");
+    setDecorationAmountInput("");
     setApplicantCategory("SAMAJ");
     setDateGroundHallSubOptionMap({});
     setDateDormSubOptionMap({});
@@ -546,6 +557,9 @@ function BookingsManagementContent() {
     // Keep deposit at 0 by default since existing party booking already holds deposit
     setCustomDeposit(0);
     setCustomServicesAmount(null);
+    setIncludeDecoration(false);
+    setDecorationLabel("Included decoration charges");
+    setDecorationAmountInput("");
     setGroundHallAc("NON_AC");
     setDateGroundHallAcMap({});
     setApplicantCategory("SAMAJ");
@@ -1537,9 +1551,19 @@ function BookingsManagementContent() {
     return 0;
   }, [customDeposit]);
 
+  const effectiveDecorationAmount = useMemo(() => {
+    if (!includeDecoration) return 0;
+    const val = Number(decorationAmountInput || 0);
+    return !isNaN(val) && val > 0 ? val : 0;
+  }, [includeDecoration, decorationAmountInput]);
+
   const finalTotalAmount = useMemo(() => {
-    return Math.max(0, totalFacilityRent - totalDiscountAmount) + totalServicesAmount;
-  }, [totalFacilityRent, totalDiscountAmount, totalServicesAmount]);
+    return (
+      Math.max(0, totalFacilityRent - totalDiscountAmount) +
+      totalServicesAmount +
+      effectiveDecorationAmount
+    );
+  }, [totalFacilityRent, totalDiscountAmount, totalServicesAmount, effectiveDecorationAmount]);
 
   const netPayableWithDeposit = useMemo(() => {
     return finalTotalAmount + effectiveDeposit;
@@ -1866,6 +1890,16 @@ function BookingsManagementContent() {
       finalNotesWithTrustee = setTrusteeRefInNotes(formData.notes, meta);
     }
 
+    finalNotesWithTrustee = setDecorationChargeInNotes(
+      finalNotesWithTrustee,
+      includeDecoration && effectiveDecorationAmount > 0
+        ? {
+            label: decorationLabel.trim() || "Included decoration charges",
+            amount: effectiveDecorationAmount,
+          }
+        : null
+    );
+
     const selectedServiceObjs = preparedItems.flatMap((it) => it.selectedServices || []);
 
     try {
@@ -2075,6 +2109,19 @@ function BookingsManagementContent() {
       parseTrusteeRefFromNotes(b.notes) ||
       related.map((r) => parseTrusteeRefFromNotes(r.notes)).find(Boolean) ||
       null;
+    const existingDeco =
+      parseDecorationCharge(b.notes) ||
+      related.map((r) => parseDecorationCharge(r.notes)).find(Boolean) ||
+      null;
+    if (existingDeco) {
+      setEditIncludeDecoration(true);
+      setEditDecorationLabel(existingDeco.label);
+      setEditDecorationAmountInput(String(existingDeco.amount));
+    } else {
+      setEditIncludeDecoration(false);
+      setEditDecorationLabel("Included decoration charges");
+      setEditDecorationAmountInput("");
+    }
     if (existingMeta) {
       setEditTrusteeType(existingMeta.discountType);
       setEditSelectedTrustee({
@@ -2212,9 +2259,17 @@ function BookingsManagementContent() {
     }
 
     // Preserve existing Jama Entries & Deposit Record tags silently without showing them in Admin Notes input
+    const editDecoAmt = editIncludeDecoration ? Math.max(0, Number(editDecorationAmountInput || 0)) : 0;
     finalEditNotes = updateBookingNotesWithTags(finalEditNotes, {
       jamaEntries: parseJamaEntries(editingBooking.notes),
       depositRecord: parseDepositRecord(editingBooking.notes),
+      decorationCharge:
+        editIncludeDecoration && editDecoAmt > 0
+          ? {
+              label: editDecorationLabel.trim() || "Included decoration charges",
+              amount: editDecoAmt,
+            }
+          : null,
     });
 
     const targetEditFac = facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility;
@@ -3890,13 +3945,13 @@ function BookingsManagementContent() {
                             </span>
                           </div>
 
-                          {/* 3. Cleaning & Optional Services */}
-                          <div className={`p-2.5 rounded-xl border shadow-2xs ${party.cleaningDaysCount > 0 || party.servicesAmount > 0 ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-slate-200"}`}>
+                          {/* 3. Cleaning & Optional Services + Decoration */}
+                          <div className={`p-2.5 rounded-xl border shadow-2xs ${party.cleaningDaysCount > 0 || party.servicesAmount > 0 || party.decorationAmount > 0 ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-slate-200"}`}>
                             <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
                               ૩. ✨ સફાઈ / સેવાઓ
                             </span>
                             <span className="text-base sm:text-lg font-black text-emerald-950 tabular-nums block mt-0.5">
-                              ₹{party.servicesAmount.toLocaleString("en-IN")}
+                              ₹{(party.servicesAmount + (party.decorationAmount || 0)).toLocaleString("en-IN")}
                             </span>
                             <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5 truncate" title={party.selectedServicesList.map((s) => s.name).join(", ")}>
                               {party.cleaningDaysCount > 0
@@ -3905,8 +3960,15 @@ function BookingsManagementContent() {
                                   : `${party.cleaningDaysCount} દિવસ સફાઈ સેવા`
                                 : party.servicesAmount > 0
                                   ? "Cleaning / Add-on"
-                                  : "લાગુ નથી (₹0)"}
+                                  : party.decorationAmount > 0
+                                    ? `${party.decorationLabel || "Included decoration charges"}`
+                                    : "લાગુ નથી (₹0)"}
                             </span>
+                            {party.decorationAmount > 0 && (
+                              <span className="text-[9px] font-bold text-pink-800 bg-pink-50 border border-pink-200 px-1.5 py-0.2 rounded inline-block mt-0.5">
+                                🎀 {party.decorationLabel || "Included decoration charges"}: ₹{party.decorationAmount.toLocaleString("en-IN")}
+                              </span>
+                            )}
                             {party.waivedServicesAmount > 0 && (
                               <span className="text-[9px] font-bold text-purple-800 block">
                                 માફી: -₹{party.waivedServicesAmount.toLocaleString("en-IN")}
@@ -5610,6 +5672,41 @@ function BookingsManagementContent() {
                         ]}
                         onSelect={(item) => setEditSelectedTrustee(item)}
                       />
+                    )}
+                  </div>
+
+                  <div className="sm:col-span-3 p-3 rounded-xl border border-pink-200 bg-pink-50/50 space-y-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-black text-pink-950 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editIncludeDecoration}
+                        onChange={(e) => setEditIncludeDecoration(e.target.checked)}
+                        className="w-4 h-4 rounded text-pink-600 cursor-pointer"
+                      />
+                      <span>🎀 ડેકોરેશન ચાર્જ સામેલ છે? (Include Decoration Charges)</span>
+                    </label>
+                    {editIncludeDecoration && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={editDecorationLabel}
+                          onChange={(e) => setEditDecorationLabel(e.target.value)}
+                          placeholder="Included decoration charges"
+                          className="sm:col-span-2 px-3 py-2 rounded-xl border border-pink-300 bg-white text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-pink-400"
+                        />
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={editDecorationAmountInput}
+                            onChange={(e) => setEditDecorationAmountInput(e.target.value)}
+                            placeholder="Amount"
+                            className="w-full pl-7 pr-3 py-2 rounded-xl border border-pink-300 bg-white text-xs font-black text-slate-900 outline-none focus:ring-2 focus:ring-pink-400"
+                          />
+                        </div>
+                      </div>
                     )}
                   </div>
 
@@ -7626,6 +7723,44 @@ function BookingsManagementContent() {
                         )}
                       </div>
 
+                      {/* Included Decoration Charges Option (Tick to enter label + amount right above total) */}
+                      <div className="p-3 rounded-2xl border border-pink-200 bg-pink-50/60 space-y-2 mt-2.5">
+                        <label className="inline-flex items-center gap-2 text-xs font-black text-pink-950 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={includeDecoration}
+                            onChange={(e) => setIncludeDecoration(e.target.checked)}
+                            className="w-4 h-4 rounded text-pink-600 cursor-pointer"
+                          />
+                          <span>🎀 ડેકોરેશન ચાર્જ સામેલ છે? (Include Decoration Charges)</span>
+                        </label>
+                        {includeDecoration && (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <input
+                              type="text"
+                              value={decorationLabel}
+                              onChange={(e) => setDecorationLabel(e.target.value)}
+                              placeholder="Included decoration charges"
+                              className="sm:col-span-2 px-3 py-2 rounded-xl border border-pink-300 bg-white text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-pink-500"
+                            />
+                            <div className="relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                                ₹
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={decorationAmountInput}
+                                onChange={(e) => setDecorationAmountInput(e.target.value)}
+                                placeholder="રકમ (Amount)"
+                                className="w-full pl-7 pr-3 py-2 rounded-xl border border-pink-300 bg-white text-xs font-black text-slate-900 outline-none focus:ring-2 focus:ring-pink-500"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
                       {/* 4-Column Financial Summary Grid (સમાજ હિસાબ પદ્ધતિ - ડિપોઝિટ કોલમ નેટ પહેલાં) */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-2xl bg-slate-50/90 border border-amber-200/90 mt-2.5 shadow-2xs">
                         {/* 1. Base Rent Column */}
@@ -7710,6 +7845,13 @@ function BookingsManagementContent() {
                           <div className="flex justify-between items-center text-blue-700 font-semibold">
                             <span>વધારાની સેવાઓ (Add-on Services Total):</span>
                             <span>+ ₹{totalServicesAmount.toLocaleString("en-IN")}</span>
+                          </div>
+                        )}
+
+                        {effectiveDecorationAmount > 0 && (
+                          <div className="flex justify-between items-center text-pink-800 font-semibold">
+                            <span>🎀 {decorationLabel.trim() || "Included decoration charges"}:</span>
+                            <span>+ ₹{effectiveDecorationAmount.toLocaleString("en-IN")}</span>
                           </div>
                         )}
 
