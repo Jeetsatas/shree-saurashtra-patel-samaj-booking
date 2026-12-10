@@ -1808,11 +1808,22 @@ function AdminPaymentStatusContent() {
                                           ? `${party.decorationLabel || "Included decoration charges"}`
                                           : "લાગુ નથી (₹0)"}
                                   </span>
-                                  {party.decorationAmount > 0 && (
+                                  {party.decorationItems && party.decorationItems.length > 0 ? (
+                                    <div className="space-y-0.5 mt-0.5">
+                                      {party.decorationItems.map((d, dIdx) => (
+                                        <span
+                                          key={`pay-deco-${dIdx}`}
+                                          className="text-[9px] font-bold text-pink-800 bg-pink-50 border border-pink-200 px-1.5 py-0.2 rounded inline-block mr-1"
+                                        >
+                                          🎀 {d.facilityName}: ₹{d.amount.toLocaleString("en-IN")}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  ) : party.decorationAmount > 0 ? (
                                     <span className="text-[9px] font-bold text-pink-800 bg-pink-50 border border-pink-200 px-1.5 py-0.2 rounded inline-block mt-0.5">
                                       🎀 {party.decorationLabel || "Included decoration charges"}: ₹{party.decorationAmount.toLocaleString("en-IN")}
                                     </span>
-                                  )}
+                                  ) : null}
                                   {party.waivedServicesAmount > 0 && (
                                     <span className="text-[9px] font-bold text-purple-800 block">
                                       માફી: -₹{party.waivedServicesAmount.toLocaleString("en-IN")}
@@ -3760,12 +3771,19 @@ function AdminPaymentStatusContent() {
                     </div>
                   </>
                 )}
-                {viewingParty.decorationAmount > 0 && (
+                {viewingParty.decorationItems && viewingParty.decorationItems.length > 0 ? (
+                  viewingParty.decorationItems.map((d, dIdx) => (
+                    <div key={`modal-deco-${dIdx}`} className="flex justify-between text-pink-800 text-xs font-semibold">
+                      <span>🎀 {d.facilityName} — {d.label}:</span>
+                      <span className="font-mono font-bold">+₹{d.amount.toLocaleString("en-IN")}</span>
+                    </div>
+                  ))
+                ) : viewingParty.decorationAmount > 0 ? (
                   <div className="flex justify-between text-pink-800 text-xs font-semibold">
                     <span>🎀 {viewingParty.decorationLabel || "Included decoration charges"}:</span>
                     <span className="font-mono font-bold">+₹{viewingParty.decorationAmount.toLocaleString("en-IN")}</span>
                   </div>
-                )}
+                ) : null}
                 <div className="flex justify-between text-slate-700">
                   <span>કુલ રકમ (Total Rent):</span>
                   <span className="font-mono font-bold text-slate-900">₹{viewingParty.total.toLocaleString("en-IN")}</span>

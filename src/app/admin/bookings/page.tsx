@@ -197,9 +197,33 @@ function BookingsManagementContent() {
   const [formData, setFormData] = useState(initialBookingFormData);
   const [customDeposit, setCustomDeposit] = useState<number | null>(null);
   const [customServicesAmount, setCustomServicesAmount] = useState<number | null>(null);
-  const [includeDecoration, setIncludeDecoration] = useState<boolean>(false);
-  const [decorationLabel, setDecorationLabel] = useState<string>("Included decoration charges");
-  const [decorationAmountInput, setDecorationAmountInput] = useState<string>("");
+  const [dateFacilityDecorationMap, setDateFacilityDecorationMap] = useState<
+    Record<string, { enabled: boolean; label: string; amount: string }>
+  >({});
+  const getFacilityDecoration = (dateStr: string, facId: string) => {
+    return (
+      dateFacilityDecorationMap[`${dateStr}__${facId}`] || {
+        enabled: false,
+        label: "Included decoration charges",
+        amount: "",
+      }
+    );
+  };
+  const updateFacilityDecoration = (
+    dateStr: string,
+    facId: string,
+    patch: Partial<{ enabled: boolean; label: string; amount: string }>
+  ) => {
+    const key = `${dateStr}__${facId}`;
+    setDateFacilityDecorationMap((prev) => {
+      const curr = prev[key] || {
+        enabled: false,
+        label: "Included decoration charges",
+        amount: "",
+      };
+      return { ...prev, [key]: { ...curr, ...patch } };
+    });
+  };
   const [selectedTrustee, setSelectedTrustee] = useState<TrusteeMasterItem | null>(null);
   const [editTrusteeType, setEditTrusteeType] = useState<"" | TrusteeDiscountType>("");
   const [editSelectedTrustee, setEditSelectedTrustee] = useState<TrusteeMasterItem | null>(null);
@@ -524,9 +548,7 @@ function BookingsManagementContent() {
     setCustomServicesAmount(null);
     setSelectedTrustee(null);
     setCustomServicesAmount(null);
-    setIncludeDecoration(false);
-    setDecorationLabel("Included decoration charges");
-    setDecorationAmountInput("");
+    setDateFacilityDecorationMap({});
     setApplicantCategory("SAMAJ");
     setDateGroundHallSubOptionMap({});
     setDateDormSubOptionMap({});
@@ -557,9 +579,7 @@ function BookingsManagementContent() {
     // Keep deposit at 0 by default since existing party booking already holds deposit
     setCustomDeposit(0);
     setCustomServicesAmount(null);
-    setIncludeDecoration(false);
-    setDecorationLabel("Included decoration charges");
-    setDecorationAmountInput("");
+    setDateFacilityDecorationMap({});
     setGroundHallAc("NON_AC");
     setDateGroundHallAcMap({});
     setApplicantCategory("SAMAJ");
@@ -1552,10 +1572,20 @@ function BookingsManagementContent() {
   }, [customDeposit]);
 
   const effectiveDecorationAmount = useMemo(() => {
-    if (!includeDecoration) return 0;
-    const val = Number(decorationAmountInput || 0);
-    return !isNaN(val) && val > 0 ? val : 0;
-  }, [includeDecoration, decorationAmountInput]);
+    const seen = new Set<string>();
+    let sum = 0;
+    for (const it of bookingItems) {
+      const key = `${it.startDate}__${it.facilityId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const dec = dateFacilityDecorationMap[key];
+      if (dec?.enabled) {
+        const val = Number(dec.amount || 0);
+        if (!isNaN(val) && val > 0) sum += val;
+      }
+    }
+    return sum;
+  }, [bookingItems, dateFacilityDecorationMap]);
 
   const finalTotalAmount = useMemo(() => {
     return (
@@ -1789,9 +1819,23 @@ function BookingsManagementContent() {
     setCreateError("");
 
     const assignedServiceDates = new Set<string>();
+    const assignedDecoKeys = new Set<string>();
     const preparedItems = bookingItems.map((item, idx) => {
       const fac = facilities.find((f) => f.id === item.facilityId);
       const eligible = isCleaningServiceEligibleFacility(fac);
+      const decoKey = `${item.startDate}__${item.facilityId}`;
+      let itemDecorationCharge: { label: string; amount: number } | null = null;
+      if (!assignedDecoKeys.has(decoKey)) {
+        assignedDecoKeys.add(decoKey);
+        const dec = dateFacilityDecorationMap[decoKey];
+        const decAmt = dec?.enabled ? Math.max(0, Number(dec.amount || 0)) : 0;
+        if (decAmt > 0) {
+          itemDecorationCharge = {
+            label: (dec.label || "").trim() || "Included decoration charges",
+            amount: decAmt,
+          };
+        }
+      }
       let itemSelectedServices: Array<{ code: string; name: string; price: number; originalPrice?: number; waived?: boolean }> = [];
       let itemServicesAmount = 0;
 
@@ -1849,6 +1893,7 @@ function BookingsManagementContent() {
         eventType: (item as any).eventType || formData.eventType || "General Function",
         selectedServices: itemSelectedServices,
         servicesAmount: itemServicesAmount,
+        decorationCharge: itemDecorationCharge,
       };
     });
 
@@ -1889,16 +1934,6 @@ function BookingsManagementContent() {
       };
       finalNotesWithTrustee = setTrusteeRefInNotes(formData.notes, meta);
     }
-
-    finalNotesWithTrustee = setDecorationChargeInNotes(
-      finalNotesWithTrustee,
-      includeDecoration && effectiveDecorationAmount > 0
-        ? {
-            label: decorationLabel.trim() || "Included decoration charges",
-            amount: effectiveDecorationAmount,
-          }
-        : null
-    );
 
     const selectedServiceObjs = preparedItems.flatMap((it) => it.selectedServices || []);
 
@@ -2109,10 +2144,7 @@ function BookingsManagementContent() {
       parseTrusteeRefFromNotes(b.notes) ||
       related.map((r) => parseTrusteeRefFromNotes(r.notes)).find(Boolean) ||
       null;
-    const existingDeco =
-      parseDecorationCharge(b.notes) ||
-      related.map((r) => parseDecorationCharge(r.notes)).find(Boolean) ||
-      null;
+    const existingDeco = parseDecorationCharge(b.notes);
     if (existingDeco) {
       setEditIncludeDecoration(true);
       setEditDecorationLabel(existingDeco.label);
@@ -2260,16 +2292,17 @@ function BookingsManagementContent() {
 
     // Preserve existing Jama Entries & Deposit Record tags silently without showing them in Admin Notes input
     const editDecoAmt = editIncludeDecoration ? Math.max(0, Number(editDecorationAmountInput || 0)) : 0;
+    const editDecoObj =
+      editIncludeDecoration && editDecoAmt > 0
+        ? {
+            label: editDecorationLabel.trim() || "Included decoration charges",
+            amount: editDecoAmt,
+          }
+        : null;
     finalEditNotes = updateBookingNotesWithTags(finalEditNotes, {
       jamaEntries: parseJamaEntries(editingBooking.notes),
       depositRecord: parseDepositRecord(editingBooking.notes),
-      decorationCharge:
-        editIncludeDecoration && editDecoAmt > 0
-          ? {
-              label: editDecorationLabel.trim() || "Included decoration charges",
-              amount: editDecoAmt,
-            }
-          : null,
+      decorationCharge: null,
     });
 
     const targetEditFac = facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility;
@@ -2310,6 +2343,7 @@ function BookingsManagementContent() {
           startDate: editFormData.startDate,
           slot: editFormData.slot.trim(),
           notes: finalEditNotes,
+          decorationCharge: editDecoObj,
           trusteeMeta:
             editTrusteeType && editSelectedTrustee
               ? {
@@ -3865,6 +3899,15 @@ function BookingsManagementContent() {
                                                 : cleanInfo.hasCleaning
                                                 ? `✨ Cleaning Service: Yes (₹${cleanInfo.chargedAmount.toLocaleString("en-IN")})`
                                                 : "Cleaning Service: No"}
+                                            </span>
+                                          );
+                                        })()}
+                                        {(() => {
+                                          const bDeco = parseDecorationCharge(b.notes);
+                                          if (!bDeco || bDeco.amount <= 0) return null;
+                                          return (
+                                            <span className="text-[9px] font-black px-1.5 py-0.2 rounded border bg-pink-50 text-pink-900 border-pink-300">
+                                              🎀 {bDeco.label}: ₹{bDeco.amount.toLocaleString("en-IN")}
                                             </span>
                                           );
                                         })()}
@@ -6832,6 +6875,51 @@ function BookingsManagementContent() {
                                                     );
                                                   })}
                                                 </div>
+                                                {(() => {
+                                                  const dec = getFacilityDecoration(dateStr, fac.id);
+                                                  return (
+                                                    <div className="mt-2 pt-2 border-t border-pink-200/80 bg-pink-50/50 p-2 rounded-lg space-y-1.5">
+                                                      <label className="inline-flex items-center gap-2 text-[11px] font-black text-pink-950 cursor-pointer">
+                                                        <input
+                                                          type="checkbox"
+                                                          checked={dec.enabled}
+                                                          onChange={(e) =>
+                                                            updateFacilityDecoration(dateStr, fac.id, { enabled: e.target.checked })
+                                                          }
+                                                          className="w-3.5 h-3.5 rounded text-pink-600 cursor-pointer"
+                                                        />
+                                                        <span>🎀 ડેકોરેશન ચાર્જ સામેલ છે? (Include Decoration Charges)</span>
+                                                      </label>
+                                                      {dec.enabled && (
+                                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                                                          <input
+                                                            type="text"
+                                                            value={dec.label}
+                                                            onChange={(e) =>
+                                                              updateFacilityDecoration(dateStr, fac.id, { label: e.target.value })
+                                                            }
+                                                            placeholder="Included decoration charges"
+                                                            className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-pink-300 bg-white text-[11px] font-bold text-slate-900 outline-none focus:ring-2 focus:ring-pink-400"
+                                                          />
+                                                          <div className="relative">
+                                                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">₹</span>
+                                                            <input
+                                                              type="number"
+                                                              min="0"
+                                                              step="any"
+                                                              value={dec.amount}
+                                                              onChange={(e) =>
+                                                                updateFacilityDecoration(dateStr, fac.id, { amount: e.target.value })
+                                                              }
+                                                              placeholder="રકમ"
+                                                              className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-pink-300 bg-white text-[11px] font-black text-slate-900 outline-none focus:ring-2 focus:ring-pink-400"
+                                                            />
+                                                          </div>
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                  );
+                                                })()}
                                               </div>
                                             )}
                                           </div>
@@ -6948,6 +7036,51 @@ function BookingsManagementContent() {
                                                       );
                                                     })}
                                                   </div>
+                                                  {(() => {
+                                                    const dec = getFacilityDecoration(dateStr, fac.id);
+                                                    return (
+                                                      <div className="mt-2 pt-2 border-t border-pink-200/80 bg-pink-50/50 p-2 rounded-lg space-y-1.5">
+                                                        <label className="inline-flex items-center gap-2 text-[11px] font-black text-pink-950 cursor-pointer">
+                                                          <input
+                                                            type="checkbox"
+                                                            checked={dec.enabled}
+                                                            onChange={(e) =>
+                                                              updateFacilityDecoration(dateStr, fac.id, { enabled: e.target.checked })
+                                                            }
+                                                            className="w-3.5 h-3.5 rounded text-pink-600 cursor-pointer"
+                                                          />
+                                                          <span>🎀 ડેકોરેશન ચાર્જ સામેલ છે? (Include Decoration Charges)</span>
+                                                        </label>
+                                                        {dec.enabled && (
+                                                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                                                            <input
+                                                              type="text"
+                                                              value={dec.label}
+                                                              onChange={(e) =>
+                                                                updateFacilityDecoration(dateStr, fac.id, { label: e.target.value })
+                                                              }
+                                                              placeholder="Included decoration charges"
+                                                              className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-pink-300 bg-white text-[11px] font-bold text-slate-900 outline-none focus:ring-2 focus:ring-pink-400"
+                                                            />
+                                                            <div className="relative">
+                                                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">₹</span>
+                                                              <input
+                                                                type="number"
+                                                                min="0"
+                                                                step="any"
+                                                                value={dec.amount}
+                                                                onChange={(e) =>
+                                                                  updateFacilityDecoration(dateStr, fac.id, { amount: e.target.value })
+                                                                }
+                                                                placeholder="રકમ"
+                                                                className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-pink-300 bg-white text-[11px] font-black text-slate-900 outline-none focus:ring-2 focus:ring-pink-400"
+                                                              />
+                                                            </div>
+                                                          </div>
+                                                        )}
+                                                      </div>
+                                                    );
+                                                  })()}
                                                 </div>
                                               )}
 
@@ -6989,6 +7122,51 @@ function BookingsManagementContent() {
                                                       );
                                                     })}
                                                   </div>
+                                                  {(() => {
+                                                    const dec = getFacilityDecoration(dateStr, fac.id);
+                                                    return (
+                                                      <div className="mt-2 pt-2 border-t border-pink-200/80 bg-pink-50/50 p-2 rounded-lg space-y-1.5">
+                                                        <label className="inline-flex items-center gap-2 text-[11px] font-black text-pink-950 cursor-pointer">
+                                                          <input
+                                                            type="checkbox"
+                                                            checked={dec.enabled}
+                                                            onChange={(e) =>
+                                                              updateFacilityDecoration(dateStr, fac.id, { enabled: e.target.checked })
+                                                            }
+                                                            className="w-3.5 h-3.5 rounded text-pink-600 cursor-pointer"
+                                                          />
+                                                          <span>🎀 ડેકોરેશન ચાર્જ સામેલ છે? (Include Decoration Charges)</span>
+                                                        </label>
+                                                        {dec.enabled && (
+                                                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                                                            <input
+                                                              type="text"
+                                                              value={dec.label}
+                                                              onChange={(e) =>
+                                                                updateFacilityDecoration(dateStr, fac.id, { label: e.target.value })
+                                                              }
+                                                              placeholder="Included decoration charges"
+                                                              className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-pink-300 bg-white text-[11px] font-bold text-slate-900 outline-none focus:ring-2 focus:ring-pink-400"
+                                                            />
+                                                            <div className="relative">
+                                                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">₹</span>
+                                                              <input
+                                                                type="number"
+                                                                min="0"
+                                                                step="any"
+                                                                value={dec.amount}
+                                                                onChange={(e) =>
+                                                                  updateFacilityDecoration(dateStr, fac.id, { amount: e.target.value })
+                                                                }
+                                                                placeholder="રકમ"
+                                                                className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-pink-300 bg-white text-[11px] font-black text-slate-900 outline-none focus:ring-2 focus:ring-pink-400"
+                                                              />
+                                                            </div>
+                                                          </div>
+                                                        )}
+                                                      </div>
+                                                    );
+                                                  })()}
                                                 </div>
                                               )}
                                             </div>
@@ -7080,6 +7258,51 @@ function BookingsManagementContent() {
                                                       );
                                                     })}
                                                   </div>
+                                                  {(() => {
+                                                    const dec = getFacilityDecoration(dateStr, fac.id);
+                                                    return (
+                                                      <div className="mt-2 pt-2 border-t border-pink-200/80 bg-pink-50/50 p-2 rounded-lg space-y-1.5">
+                                                        <label className="inline-flex items-center gap-2 text-[11px] font-black text-pink-950 cursor-pointer">
+                                                          <input
+                                                            type="checkbox"
+                                                            checked={dec.enabled}
+                                                            onChange={(e) =>
+                                                              updateFacilityDecoration(dateStr, fac.id, { enabled: e.target.checked })
+                                                            }
+                                                            className="w-3.5 h-3.5 rounded text-pink-600 cursor-pointer"
+                                                          />
+                                                          <span>🎀 ડેકોરેશન ચાર્જ સામેલ છે? (Include Decoration Charges)</span>
+                                                        </label>
+                                                        {dec.enabled && (
+                                                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                                                            <input
+                                                              type="text"
+                                                              value={dec.label}
+                                                              onChange={(e) =>
+                                                                updateFacilityDecoration(dateStr, fac.id, { label: e.target.value })
+                                                              }
+                                                              placeholder="Included decoration charges"
+                                                              className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-pink-300 bg-white text-[11px] font-bold text-slate-900 outline-none focus:ring-2 focus:ring-pink-400"
+                                                            />
+                                                            <div className="relative">
+                                                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">₹</span>
+                                                              <input
+                                                                type="number"
+                                                                min="0"
+                                                                step="any"
+                                                                value={dec.amount}
+                                                                onChange={(e) =>
+                                                                  updateFacilityDecoration(dateStr, fac.id, { amount: e.target.value })
+                                                                }
+                                                                placeholder="રકમ"
+                                                                className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-pink-300 bg-white text-[11px] font-black text-slate-900 outline-none focus:ring-2 focus:ring-pink-400"
+                                                              />
+                                                            </div>
+                                                          </div>
+                                                        )}
+                                                      </div>
+                                                    );
+                                                  })()}
                                                 </div>
                                               )}
                                             </div>
@@ -7723,44 +7946,6 @@ function BookingsManagementContent() {
                         )}
                       </div>
 
-                      {/* Included Decoration Charges Option (Tick to enter label + amount right above total) */}
-                      <div className="p-3 rounded-2xl border border-pink-200 bg-pink-50/60 space-y-2 mt-2.5">
-                        <label className="inline-flex items-center gap-2 text-xs font-black text-pink-950 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={includeDecoration}
-                            onChange={(e) => setIncludeDecoration(e.target.checked)}
-                            className="w-4 h-4 rounded text-pink-600 cursor-pointer"
-                          />
-                          <span>🎀 ડેકોરેશન ચાર્જ સામેલ છે? (Include Decoration Charges)</span>
-                        </label>
-                        {includeDecoration && (
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            <input
-                              type="text"
-                              value={decorationLabel}
-                              onChange={(e) => setDecorationLabel(e.target.value)}
-                              placeholder="Included decoration charges"
-                              className="sm:col-span-2 px-3 py-2 rounded-xl border border-pink-300 bg-white text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-pink-500"
-                            />
-                            <div className="relative">
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                                ₹
-                              </span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="any"
-                                value={decorationAmountInput}
-                                onChange={(e) => setDecorationAmountInput(e.target.value)}
-                                placeholder="રકમ (Amount)"
-                                className="w-full pl-7 pr-3 py-2 rounded-xl border border-pink-300 bg-white text-xs font-black text-slate-900 outline-none focus:ring-2 focus:ring-pink-500"
-                              />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
                       {/* 4-Column Financial Summary Grid (સમાજ હિસાબ પદ્ધતિ - ડિપોઝિટ કોલમ નેટ પહેલાં) */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-2xl bg-slate-50/90 border border-amber-200/90 mt-2.5 shadow-2xs">
                         {/* 1. Base Rent Column */}
@@ -7850,7 +8035,7 @@ function BookingsManagementContent() {
 
                         {effectiveDecorationAmount > 0 && (
                           <div className="flex justify-between items-center text-pink-800 font-semibold">
-                            <span>🎀 {decorationLabel.trim() || "Included decoration charges"}:</span>
+                            <span>🎀 ડેકોરેશન ચાર્જ કુલ (Decoration Charges):</span>
                             <span>+ ₹{effectiveDecorationAmount.toLocaleString("en-IN")}</span>
                           </div>
                         )}

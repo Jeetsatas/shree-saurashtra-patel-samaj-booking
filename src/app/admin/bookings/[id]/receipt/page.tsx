@@ -587,17 +587,34 @@ function BookingReceiptContent() {
                 </tr>
               )}
 
-              {/* Included Decoration Charges Add-on Row */}
-              {effectiveDecoration && effectiveDecoration.amount > 0 && (
-                <tr className="border-b border-slate-300 bg-pink-50/40">
-                  <td className="p-2.5 border-r border-slate-400" />
-                  <td className="p-2.5 font-bold border-r border-slate-400 text-pink-950">
-                    🎀 {effectiveDecoration.label}
-                  </td>
-                  <td className="p-2.5 font-mono font-bold text-right text-pink-900 tabular-nums whitespace-nowrap">
-                    ₹{effectiveDecoration.amount.toLocaleString("en-IN")}
-                  </td>
-                </tr>
+              {/* Included Decoration Charges Add-on Rows (Per Facility) */}
+              {effectiveMode === "ALL" && partyGroup?.decorationItems && partyGroup.decorationItems.length > 0 ? (
+                partyGroup.decorationItems.map((deco, dIdx) => (
+                  <tr key={`deco-${dIdx}`} className="border-b border-slate-300 bg-pink-50/40">
+                    <td className="p-2.5 border-r border-slate-400 text-[11px] text-slate-600">
+                      {deco.dateStr}
+                    </td>
+                    <td className="p-2.5 font-bold border-r border-slate-400 text-pink-950">
+                      🎀 {deco.facilityName} — {deco.label}
+                    </td>
+                    <td className="p-2.5 font-mono font-bold text-right text-pink-900 tabular-nums whitespace-nowrap">
+                      ₹{deco.amount.toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                effectiveDecoration &&
+                effectiveDecoration.amount > 0 && (
+                  <tr className="border-b border-slate-300 bg-pink-50/40">
+                    <td className="p-2.5 border-r border-slate-400" />
+                    <td className="p-2.5 font-bold border-r border-slate-400 text-pink-950">
+                      🎀 {effectiveDecoration.label}
+                    </td>
+                    <td className="p-2.5 font-mono font-bold text-right text-pink-900 tabular-nums whitespace-nowrap">
+                      ₹{effectiveDecoration.amount.toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                )
               )}
 
               {/* Discount Row (if any) */}

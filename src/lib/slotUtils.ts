@@ -1120,6 +1120,7 @@ export interface PartyBookingGroup {
   selectedServicesList: Array<{ code?: string; name: string; price: number }>;
   decorationLabel?: string;
   decorationAmount: number;
+  decorationItems: Array<{ bookingId: string; facilityName: string; dateStr: string; label: string; amount: number }>;
   total: number;
   discountAmount: number;
   totalWithDiscount: number;
@@ -1223,6 +1224,7 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
         selectedServicesList: [],
         decorationLabel: undefined,
         decorationAmount: 0,
+        decorationItems: [],
         total: 0,
         discountAmount: 0,
         totalWithDiscount: 0,
@@ -1318,13 +1320,22 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
       }
     }
 
-    // Party-level Decoration Charge (stored in notes via <!--DECORATION_CHARGE:...-->)
-    let foundDeco: DecorationChargeRecord | null = null;
+    // Per-facility Decoration Charges (stored per booking in notes via <!--DECORATION_CHARGE:...-->)
+    const decorationItems: Array<{ bookingId: string; facilityName: string; dateStr: string; label: string; amount: number }> = [];
+    let sumDecoration = 0;
     for (const b of g.bookings) {
       const dec = parseDecorationCharge(b.notes);
       if (dec && dec.amount > 0) {
-        foundDeco = dec;
-        break;
+        decorationItems.push({
+          bookingId: b.id,
+          facilityName: getBookingDisplayFacilityName(b),
+          dateStr: b.startDate
+            ? new Date(b.startDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+            : "",
+          label: dec.label,
+          amount: dec.amount,
+        });
+        sumDecoration += dec.amount;
       }
     }
 
@@ -1334,8 +1345,14 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
     g.cleaningDaysCount = cleaningDaysCount;
     g.waivedCleaningDaysCount = waivedCleaningDaysCount;
     g.selectedServicesList = servicesList;
-    g.decorationLabel = foundDeco?.label;
-    g.decorationAmount = foundDeco?.amount || 0;
+    g.decorationItems = decorationItems;
+    g.decorationLabel =
+      decorationItems.length === 1
+        ? decorationItems[0].label
+        : decorationItems.length > 1
+          ? "Included decoration charges"
+          : undefined;
+    g.decorationAmount = sumDecoration;
     g.total = sumBase;
     g.discountAmount = sumDiscounts;
     g.totalWithDiscount = Math.max(0, g.total - g.discountAmount) + g.decorationAmount;
@@ -1582,7 +1599,12 @@ export function generateDynamicWhatsAppMessage(
         cleaningLine = `• સફાઈ / વધારાની સેવાઓ: ₹${servicesAmt.toLocaleString("en-IN")}`;
       }
     }
-    if (partyGroup.decorationAmount > 0) {
+    if (partyGroup.decorationItems && partyGroup.decorationItems.length > 0) {
+      const decoLines = partyGroup.decorationItems
+        .map((d) => `• 🎀 ${d.facilityName} — ${d.label}: ₹${d.amount.toLocaleString("en-IN")}`)
+        .join("\n");
+      cleaningLine = cleaningLine ? `${cleaningLine}\n${decoLines}` : decoLines;
+    } else if (partyGroup.decorationAmount > 0) {
       const decoTxt = `• ${partyGroup.decorationLabel || "Included decoration charges"}: ₹${partyGroup.decorationAmount.toLocaleString("en-IN")}`;
       cleaningLine = cleaningLine ? `${cleaningLine}\n${decoTxt}` : decoTxt;
     }

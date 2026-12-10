@@ -16,6 +16,8 @@ import {
   calculateEventDeposit,
   getStandardFacilityRate,
   setCancellationRecordInNotes,
+  parseDecorationCharge,
+  setDecorationChargeInNotes,
 } from "@/lib/slotUtils";
 import {
   getNextAvailableBookingNumbers,
@@ -397,6 +399,7 @@ export async function POST(req: NextRequest) {
           totalAmount: itemTotal,
           groundHallOption: it.groundHallOption,
           itemSelectedServices: it.selectedServices,
+          decorationCharge: it.decorationCharge || null,
         });
       }
 
@@ -414,6 +417,9 @@ export async function POST(req: NextRequest) {
             const fac = facMap.get(item.facilityId);
             const isGround = isGroundFloorHall(fac);
             let itemNotes = notes || "";
+            if (item.decorationCharge && Number(item.decorationCharge.amount || 0) > 0) {
+              itemNotes = setDecorationChargeInNotes(itemNotes, item.decorationCharge);
+            }
             let itemServices: any[] = [];
             try {
               if (item.itemSelectedServices !== undefined) {
@@ -1028,7 +1034,10 @@ export async function PUT(req: NextRequest) {
       let sumDisc = 0;
       const facsList: any[] = [];
       for (const tb of targetBookings) {
-        sumBase += Number(tb.facilityAmount ?? tb.totalAmount ?? 0) + Number(tb.servicesAmount ?? 0);
+        sumBase +=
+          Number(tb.facilityAmount ?? tb.totalAmount ?? 0) +
+          Number(tb.servicesAmount ?? 0) +
+          (parseDecorationCharge(tb.notes)?.amount || 0);
         sumDisc += Number(tb.discountAmount ?? 0);
         if (tb.facility) facsList.push(tb.facility);
       }
@@ -1179,6 +1188,23 @@ export async function PUT(req: NextRequest) {
         )
       );
       cachedResultBookings = null;
+    }
+
+    // Apply per-booking decorationCharge ONLY to primaryId (never duplicated onto sibling bookings)
+    if (body.decorationCharge !== undefined && primaryId) {
+      const primBooking = await prisma.booking.findUnique({
+        where: { id: primaryId },
+        select: { id: true, notes: true },
+      });
+      if (primBooking) {
+        await prisma.booking.update({
+          where: { id: primaryId },
+          data: {
+            notes: setDecorationChargeInNotes(primBooking.notes, body.decorationCharge),
+          },
+        });
+        cachedResultBookings = null;
+      }
     }
 
     // Apply primary booking specific fields (facilityId, amount, date, slot)
