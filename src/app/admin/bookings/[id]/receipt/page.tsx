@@ -434,10 +434,19 @@ function BookingReceiptContent() {
                               {dateStr}
                             </td>
                             <td className="p-2.5 border-r border-slate-400">
-                              <div className="font-bold text-slate-900">
-                                {entry.method || "Cash at Office"}
+                              <div className="font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+                                <span
+                                  className={`text-[10px] font-black px-2 py-0.5 rounded border ${
+                                    entry.category === "DEPOSIT"
+                                      ? "bg-amber-50 text-amber-900 border-amber-300"
+                                      : "bg-blue-50 text-blue-900 border-blue-200"
+                                  }`}
+                                >
+                                  {entry.category === "DEPOSIT" ? "🛡️ ડિપોઝિટ (Deposit)" : "💰 એડવાન્સ (Advance)"}
+                                </span>
+                                <span>{entry.method || "Cash at Office"}</span>
                                 {entry.refNo ? (
-                                  <span className="ml-2 text-[10px] font-mono bg-slate-100 px-1.5 py-0.5 rounded border border-slate-300">
+                                  <span className="text-[10px] font-mono bg-slate-100 px-1.5 py-0.5 rounded border border-slate-300">
                                     Ref: {entry.refNo}
                                   </span>
                                 ) : null}
@@ -455,9 +464,29 @@ function BookingReceiptContent() {
                   )}
                 </tbody>
                 <tfoot className="bg-emerald-100/70 font-black border-t-2 border-slate-500">
+                  {(partyGroup?.depositJamaTotal || 0) > 0 && (
+                    <>
+                      <tr className="bg-blue-50/70 border-b border-slate-300 text-[11px]">
+                        <td colSpan={3} className="p-2 text-right text-blue-950 border-r border-slate-400">
+                          💰 કુલ એડવાન્સ જમા (Total Advance Paid):
+                        </td>
+                        <td className="p-2 font-mono font-black text-right text-blue-900 tabular-nums whitespace-nowrap">
+                          ₹{(partyGroup?.advanceJamaTotal ?? 0).toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr className="bg-amber-50/80 border-b border-slate-400 text-[11px]">
+                        <td colSpan={3} className="p-2 text-right text-amber-950 border-r border-slate-400">
+                          🛡️ કુલ ડિપોઝિટ જમા (Total Deposit Paid):
+                        </td>
+                        <td className="p-2 font-mono font-black text-right text-amber-900 tabular-nums whitespace-nowrap">
+                          ₹{(partyGroup?.depositJamaTotal || 0).toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                    </>
+                  )}
                   <tr>
                     <td colSpan={3} className="p-2.5 text-right text-emerald-950 border-r border-slate-400">
-                      અત્યાર સુધી કુલ જમા રકમ (Total Jama / Advance Paid):
+                      અત્યાર સુધી કુલ જમા રકમ (Total Jama Paid):
                     </td>
                     <td className="p-2.5 font-mono font-black text-right text-emerald-900 text-sm sm:text-base tabular-nums whitespace-nowrap">
                       ₹{(partyGroup?.totalJama || 0).toLocaleString("en-IN")}
@@ -492,7 +521,13 @@ function BookingReceiptContent() {
                   </span>
                 </div>
                 <div className="flex justify-between p-2.5 bg-emerald-50/70 font-bold text-emerald-900">
-                  <span>કુલ જમા રકમ (Total Jama Paid):</span>
+                  <span>
+                    કુલ જમા રકમ (Total Jama Paid)
+                    {(partyGroup?.depositJamaTotal || 0) > 0
+                      ? ` — એડવાન્સ: ₹${(partyGroup?.advanceJamaTotal ?? 0).toLocaleString("en-IN")} • ડિપોઝિટ: ₹${(partyGroup?.depositJamaTotal || 0).toLocaleString("en-IN")}`
+                      : ""}
+                    :
+                  </span>
                   <span className="font-mono font-black">
                     - ₹{(partyGroup?.totalJama || 0).toLocaleString("en-IN")}
                   </span>
