@@ -575,12 +575,52 @@ export function setDecorationChargeInNotes(
   return current ? `${current}\n${tag}` : tag;
 }
 
+export interface ExtraChargeRecord {
+  label: string;
+  amount: number;
+}
+
+export function parseExtraCharge(notesText?: string | null): ExtraChargeRecord | null {
+  if (!notesText) return null;
+  const match = String(notesText).match(/<!--EXTRA_CHARGE:([\s\S]*?)-->/);
+  if (!match) return null;
+  try {
+    const parsed = JSON.parse(match[1]);
+    if (parsed && typeof parsed === "object" && Number(parsed.amount || 0) > 0) {
+      return {
+        label: String(parsed.label || "Extra").trim() || "Extra",
+        amount: Math.max(0, Number(parsed.amount || 0)),
+      };
+    }
+  } catch {
+    // Ignore malformed tag
+  }
+  return null;
+}
+
+export function setExtraChargeInNotes(
+  notesText: string | null | undefined,
+  record: ExtraChargeRecord | null
+): string {
+  const current = String(notesText || "")
+    .replace(/<!--EXTRA_CHARGE:[\s\S]*?-->/g, "")
+    .trim();
+  if (!record || Number(record.amount || 0) <= 0) return current;
+  const payload: ExtraChargeRecord = {
+    label: String(record.label || "Extra").trim() || "Extra",
+    amount: Math.max(0, Number(record.amount || 0)),
+  };
+  const tag = `<!--EXTRA_CHARGE:${JSON.stringify(payload)}-->`;
+  return current ? `${current}\n${tag}` : tag;
+}
+
 export function updateBookingNotesWithTags(
   currentNotes: string | null | undefined,
   updates: {
     jamaEntries?: JamaEntry[];
     depositRecord?: DepositRecord | null;
     decorationCharge?: DecorationChargeRecord | null;
+    extraCharge?: ExtraChargeRecord | null;
     plainNotes?: string;
   }
 ): string {
@@ -593,6 +633,7 @@ export function updateBookingNotesWithTags(
       .replace(/<!--JAMA_ENTRIES:[\s\S]*?-->/g, "")
       .replace(/<!--DEPOSIT_RECORD:[\s\S]*?-->/g, "")
       .replace(/<!--DECORATION_CHARGE:[\s\S]*?-->/g, "")
+      .replace(/<!--EXTRA_CHARGE:[\s\S]*?-->/g, "")
       .trim();
     if (gfMatch && !base.includes(gfMatch[0])) {
       base = `${base}\n${gfMatch[0]}`.trim();
@@ -603,6 +644,7 @@ export function updateBookingNotesWithTags(
       .replace(/<!--JAMA_ENTRIES:[\s\S]*?-->/g, "")
       .replace(/<!--DEPOSIT_RECORD:[\s\S]*?-->/g, "")
       .replace(/<!--DECORATION_CHARGE:[\s\S]*?-->/g, "")
+      .replace(/<!--EXTRA_CHARGE:[\s\S]*?-->/g, "")
       .trim();
   }
 
@@ -632,6 +674,14 @@ export function updateBookingNotesWithTags(
     base = `${base}\n<!--DECORATION_CHARGE:${JSON.stringify(decoRec)}-->`.trim();
   }
 
+  let extraRec = updates.extraCharge;
+  if (extraRec === undefined) {
+    extraRec = parseExtraCharge(currentNotes);
+  }
+  if (extraRec && extraRec.amount > 0) {
+    base = `${base}\n<!--EXTRA_CHARGE:${JSON.stringify(extraRec)}-->`.trim();
+  }
+
   return base;
 }
 
@@ -641,6 +691,7 @@ export function getCleanNotesWithoutTags(notesText?: string | null): string {
     .replace(/<!--JAMA_ENTRIES:[\s\S]*?-->/g, "")
     .replace(/<!--DEPOSIT_RECORD:[\s\S]*?-->/g, "")
     .replace(/<!--DECORATION_CHARGE:[\s\S]*?-->/g, "")
+    .replace(/<!--EXTRA_CHARGE:[\s\S]*?-->/g, "")
     .replace(/<!--TRUSTEE_REF:[\s\S]*?-->/g, "")
     .replace(/<!--CANCELLATION_RECORD:[\s\S]*?-->/g, "")
     .replace(/\[Ground Floor Hall: (AC|Non-AC)\]/g, "")
@@ -1121,6 +1172,8 @@ export interface PartyBookingGroup {
   decorationLabel?: string;
   decorationAmount: number;
   decorationItems: Array<{ bookingId: string; facilityName: string; dateStr: string; label: string; amount: number }>;
+  extraAmount: number;
+  extraItems: Array<{ bookingId: string; facilityName: string; dateStr: string; label: string; amount: number }>;
   total: number;
   discountAmount: number;
   totalWithDiscount: number;
@@ -1225,6 +1278,8 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
         decorationLabel: undefined,
         decorationAmount: 0,
         decorationItems: [],
+        extraAmount: 0,
+        extraItems: [],
         total: 0,
         discountAmount: 0,
         totalWithDiscount: 0,
@@ -1339,6 +1394,25 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
       }
     }
 
+    // Per-facility Extra Charges (stored per booking in notes via <!--EXTRA_CHARGE:...-->)
+    const extraItems: Array<{ bookingId: string; facilityName: string; dateStr: string; label: string; amount: number }> = [];
+    let sumExtra = 0;
+    for (const b of g.bookings) {
+      const ext = parseExtraCharge(b.notes);
+      if (ext && ext.amount > 0) {
+        extraItems.push({
+          bookingId: b.id,
+          facilityName: getBookingDisplayFacilityName(b),
+          dateStr: b.startDate
+            ? new Date(b.startDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+            : "",
+          label: ext.label,
+          amount: ext.amount,
+        });
+        sumExtra += ext.amount;
+      }
+    }
+
     g.facilityRentTotal = sumFacilityRent;
     g.servicesAmount = sumServicesAmount;
     g.waivedServicesAmount = sumWaivedServicesAmount;
@@ -1353,9 +1427,11 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
           ? "Included decoration charges"
           : undefined;
     g.decorationAmount = sumDecoration;
+    g.extraItems = extraItems;
+    g.extraAmount = sumExtra;
     g.total = sumBase;
     g.discountAmount = sumDiscounts;
-    g.totalWithDiscount = Math.max(0, g.total - g.discountAmount) + g.decorationAmount;
+    g.totalWithDiscount = Math.max(0, g.total - g.discountAmount) + g.decorationAmount + g.extraAmount;
 
     // Calculate caution deposit (Use explicit booking deposit if set by trustee, including 0)
     const hasExplicitDep = g.bookings.some(
@@ -1608,6 +1684,12 @@ export function generateDynamicWhatsAppMessage(
       const decoTxt = `• ${partyGroup.decorationLabel || "Included decoration charges"}: ₹${partyGroup.decorationAmount.toLocaleString("en-IN")}`;
       cleaningLine = cleaningLine ? `${cleaningLine}\n${decoTxt}` : decoTxt;
     }
+    if (partyGroup.extraItems && partyGroup.extraItems.length > 0) {
+      const extraLines = partyGroup.extraItems
+        .map((ex) => `• ⚡ Extra (${ex.label}): ₹${ex.amount.toLocaleString("en-IN")}`)
+        .join("\n");
+      cleaningLine = cleaningLine ? `${cleaningLine}\n${extraLines}` : extraLines;
+    }
 
     if (partyGroup.bookings.length > 1) {
       const allFacNames = Array.from(
@@ -1629,12 +1711,17 @@ export function generateDynamicWhatsAppMessage(
       const decoTxt = `• ${decoRec.label}: ₹${decoRec.amount.toLocaleString("en-IN")}`;
       cleaningLine = cleaningLine ? `${cleaningLine}\n${decoTxt}` : decoTxt;
     }
+    const extraRec = parseExtraCharge(booking.notes);
+    if (extraRec && extraRec.amount > 0) {
+      const extraTxt = `• ⚡ Extra (${extraRec.label}): ₹${extraRec.amount.toLocaleString("en-IN")}`;
+      cleaningLine = cleaningLine ? `${cleaningLine}\n${extraTxt}` : extraTxt;
+    }
 
     const gross =
       Number(booking.facilityAmount ?? booking.totalAmount ?? 0) +
       Number(booking.servicesAmount ?? 0);
     const disc = Number(booking.discountAmount ?? 0);
-    netRent = Math.max(0, gross - disc) + (decoRec?.amount || 0);
+    netRent = Math.max(0, gross - disc) + (decoRec?.amount || 0) + (extraRec?.amount || 0);
     depositAmt = Number(booking.depositAmount ?? 0);
     totalBilled = netRent + depositAmt;
 

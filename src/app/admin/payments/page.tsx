@@ -1792,7 +1792,7 @@ function AdminPaymentStatusContent() {
                                     ૩. ✨ સફાઈ / સેવાઓ
                                   </span>
                                   <span className="text-base sm:text-lg font-black text-emerald-950 tabular-nums">
-                                    ₹{(party.servicesAmount + (party.decorationAmount || 0)).toLocaleString("en-IN")}
+                                    ₹{(party.servicesAmount + (party.decorationAmount || 0) + (party.extraAmount || 0)).toLocaleString("en-IN")}
                                   </span>
                                   <span
                                     className="text-[10px] text-emerald-700 font-semibold block truncate"
@@ -1824,6 +1824,18 @@ function AdminPaymentStatusContent() {
                                       🎀 {party.decorationLabel || "Included decoration charges"}: ₹{party.decorationAmount.toLocaleString("en-IN")}
                                     </span>
                                   ) : null}
+                                  {party.extraItems && party.extraItems.length > 0 && (
+                                    <div className="space-y-0.5 mt-0.5">
+                                      {party.extraItems.map((ex, eIdx) => (
+                                        <span
+                                          key={`pay-extra-${eIdx}`}
+                                          className="text-[9px] font-bold text-purple-800 bg-purple-50 border border-purple-200 px-1.5 py-0.2 rounded inline-block mr-1"
+                                        >
+                                          ⚡ Extra ({ex.label}): ₹{ex.amount.toLocaleString("en-IN")}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
                                   {party.waivedServicesAmount > 0 && (
                                     <span className="text-[9px] font-bold text-purple-800 block">
                                       માફી: -₹{party.waivedServicesAmount.toLocaleString("en-IN")}
@@ -3784,6 +3796,13 @@ function AdminPaymentStatusContent() {
                     <span className="font-mono font-bold">+₹{viewingParty.decorationAmount.toLocaleString("en-IN")}</span>
                   </div>
                 ) : null}
+                {viewingParty.extraItems && viewingParty.extraItems.length > 0 &&
+                  viewingParty.extraItems.map((ex, eIdx) => (
+                    <div key={`modal-extra-${eIdx}`} className="flex justify-between text-purple-800 text-xs font-semibold">
+                      <span>⚡ Extra ({ex.label}):</span>
+                      <span className="font-mono font-bold">+₹{ex.amount.toLocaleString("en-IN")}</span>
+                    </div>
+                  ))}
                 <div className="flex justify-between text-slate-700">
                   <span>કુલ રકમ (Total Rent):</span>
                   <span className="font-mono font-bold text-slate-900">₹{viewingParty.total.toLocaleString("en-IN")}</span>

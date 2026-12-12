@@ -12,6 +12,7 @@ import {
   PartyBookingGroup,
   getBookingDisplayFacilityName,
   parseDecorationCharge,
+  parseExtraCharge,
 } from "@/lib/slotUtils";
 
 function BookingReceiptContent() {
@@ -121,12 +122,28 @@ function BookingReceiptContent() {
     return parseDecorationCharge(booking?.notes);
   }, [effectiveMode, partyGroup, booking]);
 
+  const effectiveExtra = useMemo(() => {
+    if (effectiveMode === "ALL" && partyGroup) {
+      if ((partyGroup.extraAmount || 0) > 0) {
+        return {
+          label:
+            partyGroup.extraItems && partyGroup.extraItems.length === 1
+              ? partyGroup.extraItems[0].label
+              : "Extra",
+          amount: partyGroup.extraAmount,
+        };
+      }
+      return null;
+    }
+    return parseExtraCharge(booking?.notes);
+  }, [effectiveMode, partyGroup, booking]);
+
   const effectiveTotalRent = useMemo(() => {
     if (effectiveMode === "ALL" && partyGroup) {
       return partyGroup.totalWithDiscount;
     }
-    return Number(booking?.totalAmount || 0) + (effectiveDecoration?.amount || 0);
-  }, [effectiveMode, partyGroup, booking, effectiveDecoration]);
+    return Number(booking?.totalAmount || 0) + (effectiveDecoration?.amount || 0) + (effectiveExtra?.amount || 0);
+  }, [effectiveMode, partyGroup, booking, effectiveDecoration, effectiveExtra]);
 
   const effectiveDeposit = useMemo(() => {
     if (effectiveMode === "ALL" && partyGroup) {
@@ -139,8 +156,13 @@ function BookingReceiptContent() {
     if (effectiveMode === "ALL" && partyGroup) {
       return partyGroup.net;
     }
-    return Number(booking?.totalAmount || 0) + (effectiveDecoration?.amount || 0) + Number(booking?.depositAmount || 0);
-  }, [effectiveMode, partyGroup, booking, effectiveDecoration]);
+    return (
+      Number(booking?.totalAmount || 0) +
+      (effectiveDecoration?.amount || 0) +
+      (effectiveExtra?.amount || 0) +
+      Number(booking?.depositAmount || 0)
+    );
+  }, [effectiveMode, partyGroup, booking, effectiveDecoration, effectiveExtra]);
 
   const effectiveTotalJama = useMemo(() => {
     if (effectiveMode === "ALL" && partyGroup) {
@@ -617,6 +639,36 @@ function BookingReceiptContent() {
                 )
               )}
 
+              {/* Extra Charges Add-on Rows (Supplementary Extra) */}
+              {effectiveMode === "ALL" && partyGroup?.extraItems && partyGroup.extraItems.length > 0 ? (
+                partyGroup.extraItems.map((ext, eIdx) => (
+                  <tr key={`extra-${eIdx}`} className="border-b border-slate-300 bg-purple-50/40">
+                    <td className="p-2.5 border-r border-slate-400 text-[11px] text-slate-600">
+                      {ext.dateStr}
+                    </td>
+                    <td className="p-2.5 font-bold border-r border-slate-400 text-purple-950">
+                      ⚡ Extra — {ext.label}
+                    </td>
+                    <td className="p-2.5 font-mono font-bold text-right text-purple-900 tabular-nums whitespace-nowrap">
+                      ₹{ext.amount.toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                effectiveExtra &&
+                effectiveExtra.amount > 0 && (
+                  <tr className="border-b border-slate-300 bg-purple-50/40">
+                    <td className="p-2.5 border-r border-slate-400" />
+                    <td className="p-2.5 font-bold border-r border-slate-400 text-purple-950">
+                      ⚡ Extra — {effectiveExtra.label}
+                    </td>
+                    <td className="p-2.5 font-mono font-bold text-right text-purple-900 tabular-nums whitespace-nowrap">
+                      ₹{effectiveExtra.amount.toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                )
+              )}
+
               {/* Discount Row (if any) */}
               {effectiveDiscountAmount > 0 && (
                 <tr className="border-b border-slate-300 bg-emerald-50/20 text-emerald-800">
@@ -634,7 +686,7 @@ function BookingReceiptContent() {
               <tr className="border-b border-slate-400 bg-amber-50/50 font-bold">
                 <td className="p-2.5 border-r border-slate-400" />
                 <td className="p-2.5 border-r border-slate-400 text-slate-900">
-                  કુલ ભાડું (Total Rent{effectiveServicesAmount > 0 ? " + Services" : ""}{effectiveDecoration && effectiveDecoration.amount > 0 ? " + Decoration" : ""})
+                  કુલ ભાડું (Total Rent{effectiveServicesAmount > 0 ? " + Services" : ""}{effectiveDecoration && effectiveDecoration.amount > 0 ? " + Decoration" : ""}{effectiveExtra && effectiveExtra.amount > 0 ? " + Extra" : ""})
                 </td>
                 <td className="p-2.5 font-mono font-black text-right text-slate-900 tabular-nums whitespace-nowrap">
                   ₹{effectiveTotalRent.toLocaleString("en-IN")}

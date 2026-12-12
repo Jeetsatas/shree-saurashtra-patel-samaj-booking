@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import { getAdminCachedData, swrAdminFetcher } from "@/lib/admin-client-cache";
 import { TRUSTEE_MASTER_LIST } from "@/lib/trusteeUtils";
-import { parseDecorationCharge } from "@/lib/slotUtils";
+import { parseDecorationCharge, parseExtraCharge } from "@/lib/slotUtils";
 import {
   toGujaratiDigits,
   transliterateEnglishToGujarati,
@@ -269,6 +269,7 @@ function AuditReportsContent() {
     let totalDiscountGiven = 0;
     let grossRent = 0;
     let decorationIncome = 0;
+    let extraIncome = 0;
     let netBookingIncome = 0;
     let depositIncomeAdded = 0;
     let totalEffectiveIncome = 0;
@@ -296,6 +297,7 @@ function AuditReportsContent() {
 
       grossRent += Number(g.total || 0);
       decorationIncome += Number(g.decorationAmount || 0);
+      extraIncome += Number(g.extraAmount || 0);
       netBookingIncome += Number(g.totalWithDiscount ?? Math.max(0, Number(g.total || 0) - disc));
       depositIncomeAdded += Number(g.depositIncomeRecognized || 0);
       totalEffectiveIncome += Number(g.incomeAmount ?? g.effectiveIncome ?? g.totalWithDiscount ?? 0);
@@ -332,7 +334,10 @@ function AuditReportsContent() {
         facMap[fid] = { id: fid, name: fname, bookingsCount: 0, revenue: 0 };
       }
       facMap[fid].bookingsCount += 1;
-      facMap[fid].revenue += Number(b.netAmount ?? b.totalAmount ?? 0) + (parseDecorationCharge(b.notes)?.amount || 0);
+      facMap[fid].revenue +=
+        Number(b.netAmount ?? b.totalAmount ?? 0) +
+        (parseDecorationCharge(b.notes)?.amount || 0) +
+        (parseExtraCharge(b.notes)?.amount || 0);
     }
     const facTotalRev = Object.values(facMap).reduce((s, f) => s + f.revenue, 0);
     const facilityList = Object.values(facMap)
@@ -352,6 +357,7 @@ function AuditReportsContent() {
       totalDiscountGiven,
       grossRent,
       decorationIncome,
+      extraIncome,
       netBookingIncome,
       depositIncomeAdded,
       totalEffectiveIncome,
@@ -2503,6 +2509,14 @@ function AuditReportsContent() {
                         </td>
                         <td className="p-2.5 text-right font-mono font-bold text-pink-800">
                           + ₹{agmSummary.decorationIncome.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-semibold text-purple-900">
+                          વત્તા: Extra આવક (Supplementary Extra)
+                        </td>
+                        <td className="p-2.5 text-right font-mono font-bold text-purple-800">
+                          + ₹{agmSummary.extraIncome.toLocaleString("en-IN")}
                         </td>
                       </tr>
                       <tr className="bg-slate-50">

@@ -18,6 +18,7 @@ import {
   setCancellationRecordInNotes,
   parseDecorationCharge,
   setDecorationChargeInNotes,
+  parseExtraCharge,
 } from "@/lib/slotUtils";
 import {
   getNextAvailableBookingNumbers,
@@ -1037,7 +1038,8 @@ export async function PUT(req: NextRequest) {
         sumBase +=
           Number(tb.facilityAmount ?? tb.totalAmount ?? 0) +
           Number(tb.servicesAmount ?? 0) +
-          (parseDecorationCharge(tb.notes)?.amount || 0);
+          (parseDecorationCharge(tb.notes)?.amount || 0) +
+          (parseExtraCharge(tb.notes)?.amount || 0);
         sumDisc += Number(tb.discountAmount ?? 0);
         if (tb.facility) facsList.push(tb.facility);
       }

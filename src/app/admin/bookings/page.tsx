@@ -54,6 +54,8 @@ import {
   getBookingDisplayFacilityName,
   parseDecorationCharge,
   setDecorationChargeInNotes,
+  parseExtraCharge,
+  setExtraChargeInNotes,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -242,6 +244,9 @@ function BookingsManagementContent() {
   const [suppEndTime, setSuppEndTime] = useState<string>("14:00");
   const [suppAmount, setSuppAmount] = useState<string>("");
   const [suppNotes, setSuppNotes] = useState<string>("");
+  const [suppExtraEnabled, setSuppExtraEnabled] = useState<boolean>(false);
+  const [suppExtraLabel, setSuppExtraLabel] = useState<string>("");
+  const [suppExtraAmount, setSuppExtraAmount] = useState<string>("");
   const [suppSubmitting, setSuppSubmitting] = useState<boolean>(false);
 
   // Multi-Facility, Multi-Date, Multi-Timing Checkbox States
@@ -678,7 +683,10 @@ function BookingsManagementContent() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && showCreateModal) {
-        closeCreateModal();
+        setSuppExtraEnabled(false);
+      setSuppExtraLabel("");
+      setSuppExtraAmount("");
+      closeCreateModal();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -1712,9 +1720,19 @@ function BookingsManagementContent() {
       const amt = Number(suppAmount) || 0;
       const notePrefix = "[સપ્લીમેન્ટરી બુકિંગ / Supplementary]";
       const customFacTag = isCustomFac ? ` [Custom Facility: ${suppCustomFacility.trim()}]` : "";
-      const finalNotes = suppNotes.trim()
+      const rawSuppNotes = suppNotes.trim()
         ? `${notePrefix}${customFacTag} ${suppNotes.trim()}`
         : `${notePrefix}${customFacTag}`;
+      const extraAmtNum = suppExtraEnabled ? Math.max(0, Number(suppExtraAmount || 0)) : 0;
+      const finalNotes = setExtraChargeInNotes(
+        rawSuppNotes,
+        suppExtraEnabled && extraAmtNum > 0
+          ? {
+              label: suppExtraLabel.trim() || "Extra",
+              amount: extraAmtNum,
+            }
+          : null
+      );
 
       const res = await fetch("/api/bookings", {
         method: "POST",
@@ -1752,6 +1770,9 @@ function BookingsManagementContent() {
         setBookings((prev) => [enriched, ...prev]);
       }
 
+      setSuppExtraEnabled(false);
+      setSuppExtraLabel("");
+      setSuppExtraAmount("");
       closeCreateModal();
       clearAdminClientCache();
       refreshBookings();
@@ -1993,6 +2014,9 @@ function BookingsManagementContent() {
         setBookings((prev) => [enriched, ...prev]);
       }
 
+      setSuppExtraEnabled(false);
+      setSuppExtraLabel("");
+      setSuppExtraAmount("");
       closeCreateModal();
       clearAdminClientCache();
       refreshBookings();
@@ -4509,7 +4533,16 @@ function BookingsManagementContent() {
                             </div>
                           </td>
                           <td className="p-3 text-right border-r border-slate-100 font-mono font-black text-slate-900 whitespace-nowrap">
-                            ₹{Number(b.totalAmount || 0).toLocaleString("en-IN")}
+                            <div>₹{Number(b.totalAmount || 0).toLocaleString("en-IN")}</div>
+                            {(() => {
+                              const ext = parseExtraCharge(b.notes);
+                              if (!ext || ext.amount <= 0) return null;
+                              return (
+                                <div className="text-[10px] font-bold text-purple-800 bg-purple-50 border border-purple-200 rounded px-1.5 py-0.5 mt-0.5 inline-block">
+                                  ⚡ Extra ({ext.label}): +₹{ext.amount.toLocaleString("en-IN")}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="p-3 border-r border-slate-100 text-[11px] text-slate-600 max-w-[200px]">
                             {cleanNote || "-"}
@@ -6038,6 +6071,44 @@ function BookingsManagementContent() {
                           placeholder="વધારાની વિગત (વૈકલ્પિક)"
                           className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                         />
+                      </div>
+
+                      {/* Extra Option (e.g., Shoes / Clothes on Rent) */}
+                      <div className="sm:col-span-2 p-3.5 rounded-2xl border border-purple-200 bg-purple-50/50 space-y-2.5">
+                        <label className="inline-flex items-center gap-2 text-xs font-black text-purple-950 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={suppExtraEnabled}
+                            onChange={(e) => setSuppExtraEnabled(e.target.checked)}
+                            className="w-4 h-4 rounded text-purple-600 cursor-pointer"
+                          />
+                          <span>⚡ Extra (દા.ત. શૂઝ કે કપડાં ભાડું / Extra Items)</span>
+                        </label>
+                        {suppExtraEnabled && (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <input
+                              type="text"
+                              value={suppExtraLabel}
+                              onChange={(e) => setSuppExtraLabel(e.target.value)}
+                              placeholder="Extra વિગત લખો (દા.ત. Shoes / Clothes on Rent)"
+                              className="sm:col-span-2 px-3 py-2 rounded-xl border border-purple-300 bg-white text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-purple-500"
+                            />
+                            <div className="relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                                ₹
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={suppExtraAmount}
+                                onChange={(e) => setSuppExtraAmount(e.target.value)}
+                                placeholder="Amount (રકમ)"
+                                className="w-full pl-7 pr-3 py-2 rounded-xl border border-purple-300 bg-white text-xs font-black text-slate-900 outline-none focus:ring-2 focus:ring-purple-500"
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
 
