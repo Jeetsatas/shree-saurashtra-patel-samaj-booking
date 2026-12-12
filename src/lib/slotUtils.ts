@@ -580,38 +580,63 @@ export interface ExtraChargeRecord {
   amount: number;
 }
 
-export function parseExtraCharge(notesText?: string | null): ExtraChargeRecord | null {
-  if (!notesText) return null;
+export function parseExtraChargeItems(notesText?: string | null): ExtraChargeRecord[] {
+  if (!notesText) return [];
   const match = String(notesText).match(/<!--EXTRA_CHARGE:([\s\S]*?)-->/);
-  if (!match) return null;
+  if (!match) return [];
   try {
     const parsed = JSON.parse(match[1]);
-    if (parsed && typeof parsed === "object" && Number(parsed.amount || 0) > 0) {
-      return {
-        label: String(parsed.label || "Extra").trim() || "Extra",
-        amount: Math.max(0, Number(parsed.amount || 0)),
-      };
-    }
+    const rawList = Array.isArray(parsed)
+      ? parsed
+      : parsed && Array.isArray(parsed.items)
+        ? parsed.items
+        : parsed && typeof parsed === "object"
+          ? [parsed]
+          : [];
+    return rawList
+      .filter((it: any) => it && Number(it.amount || 0) > 0)
+      .map((it: any) => ({
+        label: String(it.label || "Extra").trim() || "Extra",
+        amount: Math.max(0, Number(it.amount || 0)),
+      }));
   } catch {
-    // Ignore malformed tag
+    return [];
   }
-  return null;
+}
+
+export function parseExtraCharge(notesText?: string | null): ExtraChargeRecord | null {
+  const items = parseExtraChargeItems(notesText);
+  if (items.length === 0) return null;
+  return {
+    label: items.map((i) => i.label).join(", "),
+    amount: items.reduce((s, i) => s + i.amount, 0),
+  };
+}
+
+export function setExtraChargeItemsInNotes(
+  notesText: string | null | undefined,
+  items: ExtraChargeRecord[] | null
+): string {
+  const current = String(notesText || "")
+    .replace(/<!--EXTRA_CHARGE:[\s\S]*?-->/g, "")
+    .trim();
+  const valid = (items || [])
+    .filter((it) => it && Number(it.amount || 0) > 0)
+    .map((it) => ({
+      label: String(it.label || "Extra").trim() || "Extra",
+      amount: Math.max(0, Number(it.amount || 0)),
+    }));
+  if (valid.length === 0) return current;
+  const payload = valid.length === 1 ? valid[0] : { items: valid };
+  const tag = `<!--EXTRA_CHARGE:${JSON.stringify(payload)}-->`;
+  return current ? `${current}\n${tag}` : tag;
 }
 
 export function setExtraChargeInNotes(
   notesText: string | null | undefined,
   record: ExtraChargeRecord | null
 ): string {
-  const current = String(notesText || "")
-    .replace(/<!--EXTRA_CHARGE:[\s\S]*?-->/g, "")
-    .trim();
-  if (!record || Number(record.amount || 0) <= 0) return current;
-  const payload: ExtraChargeRecord = {
-    label: String(record.label || "Extra").trim() || "Extra",
-    amount: Math.max(0, Number(record.amount || 0)),
-  };
-  const tag = `<!--EXTRA_CHARGE:${JSON.stringify(payload)}-->`;
-  return current ? `${current}\n${tag}` : tag;
+  return setExtraChargeItemsInNotes(notesText, record ? [record] : null);
 }
 
 export function updateBookingNotesWithTags(
@@ -675,11 +700,16 @@ export function updateBookingNotesWithTags(
   }
 
   let extraRec = updates.extraCharge;
-  if (extraRec === undefined) {
-    extraRec = parseExtraCharge(currentNotes);
-  }
-  if (extraRec && extraRec.amount > 0) {
-    base = `${base}\n<!--EXTRA_CHARGE:${JSON.stringify(extraRec)}-->`.trim();
+  if (extraRec !== undefined) {
+    if (extraRec && extraRec.amount > 0) {
+      base = `${base}\n<!--EXTRA_CHARGE:${JSON.stringify(extraRec)}-->`.trim();
+    }
+  } else {
+    const existingExtraItems = parseExtraChargeItems(currentNotes);
+    if (existingExtraItems.length > 0) {
+      const payload = existingExtraItems.length === 1 ? existingExtraItems[0] : { items: existingExtraItems };
+      base = `${base}\n<!--EXTRA_CHARGE:${JSON.stringify(payload)}-->`.trim();
+    }
   }
 
   return base;
@@ -1398,18 +1428,20 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
     const extraItems: Array<{ bookingId: string; facilityName: string; dateStr: string; label: string; amount: number }> = [];
     let sumExtra = 0;
     for (const b of g.bookings) {
-      const ext = parseExtraCharge(b.notes);
-      if (ext && ext.amount > 0) {
-        extraItems.push({
-          bookingId: b.id,
-          facilityName: getBookingDisplayFacilityName(b),
-          dateStr: b.startDate
-            ? new Date(b.startDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
-            : "",
-          label: ext.label,
-          amount: ext.amount,
-        });
-        sumExtra += ext.amount;
+      const extList = parseExtraChargeItems(b.notes);
+      for (const ext of extList) {
+        if (ext && ext.amount > 0) {
+          extraItems.push({
+            bookingId: b.id,
+            facilityName: getBookingDisplayFacilityName(b),
+            dateStr: b.startDate
+              ? new Date(b.startDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+              : "",
+            label: ext.label,
+            amount: ext.amount,
+          });
+          sumExtra += ext.amount;
+        }
       }
     }
 
@@ -1711,17 +1743,18 @@ export function generateDynamicWhatsAppMessage(
       const decoTxt = `• ${decoRec.label}: ₹${decoRec.amount.toLocaleString("en-IN")}`;
       cleaningLine = cleaningLine ? `${cleaningLine}\n${decoTxt}` : decoTxt;
     }
-    const extraRec = parseExtraCharge(booking.notes);
-    if (extraRec && extraRec.amount > 0) {
+    const extraList = parseExtraChargeItems(booking.notes);
+    for (const extraRec of extraList) {
       const extraTxt = `• ⚡ Extra (${extraRec.label}): ₹${extraRec.amount.toLocaleString("en-IN")}`;
       cleaningLine = cleaningLine ? `${cleaningLine}\n${extraTxt}` : extraTxt;
     }
+    const extraSum = extraList.reduce((s, e) => s + e.amount, 0);
 
     const gross =
       Number(booking.facilityAmount ?? booking.totalAmount ?? 0) +
       Number(booking.servicesAmount ?? 0);
     const disc = Number(booking.discountAmount ?? 0);
-    netRent = Math.max(0, gross - disc) + (decoRec?.amount || 0) + (extraRec?.amount || 0);
+    netRent = Math.max(0, gross - disc) + (decoRec?.amount || 0) + extraSum;
     depositAmt = Number(booking.depositAmount ?? 0);
     totalBilled = netRent + depositAmt;
 

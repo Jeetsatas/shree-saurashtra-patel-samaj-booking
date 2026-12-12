@@ -56,6 +56,8 @@ import {
   setDecorationChargeInNotes,
   parseExtraCharge,
   setExtraChargeInNotes,
+  parseExtraChargeItems,
+  setExtraChargeItemsInNotes,
 } from "@/lib/slotUtils";
 import {
   Plus,
@@ -232,6 +234,10 @@ function BookingsManagementContent() {
   const [editIncludeDecoration, setEditIncludeDecoration] = useState<boolean>(false);
   const [editDecorationLabel, setEditDecorationLabel] = useState<string>("Included decoration charges");
   const [editDecorationAmountInput, setEditDecorationAmountInput] = useState<string>("");
+  const [editExtraEnabled, setEditExtraEnabled] = useState<boolean>(false);
+  const [editExtraItems, setEditExtraItems] = useState<Array<{ label: string; amount: string }>>([
+    { label: "", amount: "" },
+  ]);
 
   // Supplementary Booking (Temp / Free-Slot Manual Entry) States
   const [newBookingMode, setNewBookingMode] = useState<"REGULAR" | "SUPPLEMENTARY">("REGULAR");
@@ -245,8 +251,9 @@ function BookingsManagementContent() {
   const [suppAmount, setSuppAmount] = useState<string>("");
   const [suppNotes, setSuppNotes] = useState<string>("");
   const [suppExtraEnabled, setSuppExtraEnabled] = useState<boolean>(false);
-  const [suppExtraLabel, setSuppExtraLabel] = useState<string>("");
-  const [suppExtraAmount, setSuppExtraAmount] = useState<string>("");
+  const [suppExtraItems, setSuppExtraItems] = useState<Array<{ label: string; amount: string }>>([
+    { label: "", amount: "" },
+  ]);
   const [suppSubmitting, setSuppSubmitting] = useState<boolean>(false);
 
   // Multi-Facility, Multi-Date, Multi-Timing Checkbox States
@@ -684,8 +691,7 @@ function BookingsManagementContent() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && showCreateModal) {
         setSuppExtraEnabled(false);
-      setSuppExtraLabel("");
-      setSuppExtraAmount("");
+      setSuppExtraItems([{ label: "", amount: "" }]);
       closeCreateModal();
       }
     };
@@ -1723,15 +1729,17 @@ function BookingsManagementContent() {
       const rawSuppNotes = suppNotes.trim()
         ? `${notePrefix}${customFacTag} ${suppNotes.trim()}`
         : `${notePrefix}${customFacTag}`;
-      const extraAmtNum = suppExtraEnabled ? Math.max(0, Number(suppExtraAmount || 0)) : 0;
-      const finalNotes = setExtraChargeInNotes(
+      const validExtraItems = suppExtraEnabled
+        ? suppExtraItems
+            .map((it) => ({
+              label: it.label.trim() || "Extra",
+              amount: Math.max(0, Number(it.amount || 0)),
+            }))
+            .filter((it) => it.amount > 0)
+        : [];
+      const finalNotes = setExtraChargeItemsInNotes(
         rawSuppNotes,
-        suppExtraEnabled && extraAmtNum > 0
-          ? {
-              label: suppExtraLabel.trim() || "Extra",
-              amount: extraAmtNum,
-            }
-          : null
+        validExtraItems.length > 0 ? validExtraItems : null
       );
 
       const res = await fetch("/api/bookings", {
@@ -1771,8 +1779,7 @@ function BookingsManagementContent() {
       }
 
       setSuppExtraEnabled(false);
-      setSuppExtraLabel("");
-      setSuppExtraAmount("");
+      setSuppExtraItems([{ label: "", amount: "" }]);
       closeCreateModal();
       clearAdminClientCache();
       refreshBookings();
@@ -2015,8 +2022,7 @@ function BookingsManagementContent() {
       }
 
       setSuppExtraEnabled(false);
-      setSuppExtraLabel("");
-      setSuppExtraAmount("");
+      setSuppExtraItems([{ label: "", amount: "" }]);
       closeCreateModal();
       clearAdminClientCache();
       refreshBookings();
@@ -2178,6 +2184,19 @@ function BookingsManagementContent() {
       setEditDecorationLabel("Included decoration charges");
       setEditDecorationAmountInput("");
     }
+    const existingExtraList = parseExtraChargeItems(b.notes);
+    if (existingExtraList.length > 0) {
+      setEditExtraEnabled(true);
+      setEditExtraItems(
+        existingExtraList.map((it) => ({
+          label: it.label,
+          amount: String(it.amount),
+        }))
+      );
+    } else {
+      setEditExtraEnabled(false);
+      setEditExtraItems([{ label: "", amount: "" }]);
+    }
     if (existingMeta) {
       setEditTrusteeType(existingMeta.discountType);
       setEditSelectedTrustee({
@@ -2323,10 +2342,19 @@ function BookingsManagementContent() {
             amount: editDecoAmt,
           }
         : null;
+    const editExtraObjList = editExtraEnabled
+      ? editExtraItems
+          .map((it) => ({
+            label: it.label.trim() || "Extra",
+            amount: Math.max(0, Number(it.amount || 0)),
+          }))
+          .filter((it) => it.amount > 0)
+      : [];
     finalEditNotes = updateBookingNotesWithTags(finalEditNotes, {
       jamaEntries: parseJamaEntries(editingBooking.notes),
       depositRecord: parseDepositRecord(editingBooking.notes),
       decorationCharge: null,
+      extraCharge: null,
     });
 
     const targetEditFac = facilities.find((f) => f.id === editFormData.facilityId) || editingBooking.facility;
@@ -2368,6 +2396,7 @@ function BookingsManagementContent() {
           slot: editFormData.slot.trim(),
           notes: finalEditNotes,
           decorationCharge: editDecoObj,
+          extraChargeItems: editExtraObjList.length > 0 ? editExtraObjList : null,
           trusteeMeta:
             editTrusteeType && editSelectedTrustee
               ? {
@@ -4535,11 +4564,18 @@ function BookingsManagementContent() {
                           <td className="p-3 text-right border-r border-slate-100 font-mono font-black text-slate-900 whitespace-nowrap">
                             <div>₹{Number(b.totalAmount || 0).toLocaleString("en-IN")}</div>
                             {(() => {
-                              const ext = parseExtraCharge(b.notes);
-                              if (!ext || ext.amount <= 0) return null;
+                              const extList = parseExtraChargeItems(b.notes);
+                              if (extList.length === 0) return null;
                               return (
-                                <div className="text-[10px] font-bold text-purple-800 bg-purple-50 border border-purple-200 rounded px-1.5 py-0.5 mt-0.5 inline-block">
-                                  ⚡ Extra ({ext.label}): +₹{ext.amount.toLocaleString("en-IN")}
+                                <div className="flex flex-col items-end gap-0.5 mt-0.5">
+                                  {extList.map((ext, eIdx) => (
+                                    <div
+                                      key={`supp-ext-${eIdx}`}
+                                      className="text-[10px] font-bold text-purple-800 bg-purple-50 border border-purple-200 rounded px-1.5 py-0.5 inline-block"
+                                    >
+                                      ⚡ Extra ({ext.label}): +₹{ext.amount.toLocaleString("en-IN")}
+                                    </div>
+                                  ))}
                                 </div>
                               );
                             })()}
@@ -5786,6 +5822,82 @@ function BookingsManagementContent() {
                     )}
                   </div>
 
+                  <div className="sm:col-span-3 p-3 rounded-xl border border-purple-200 bg-purple-50/50 space-y-2">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <label className="inline-flex items-center gap-2 text-xs font-black text-purple-950 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editExtraEnabled}
+                          onChange={(e) => setEditExtraEnabled(e.target.checked)}
+                          className="w-4 h-4 rounded text-purple-600 cursor-pointer"
+                        />
+                        <span>⚡ Extra (શૂઝ / કપડાં ભાડું / Extra Items)</span>
+                      </label>
+                      {editExtraEnabled && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditExtraItems((prev) => [...prev, { label: "", amount: "" }])
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>ઉમેરો</span>
+                        </button>
+                      )}
+                    </div>
+                    {editExtraEnabled && (
+                      <div className="space-y-2">
+                        {editExtraItems.map((it, idx) => (
+                          <div key={`edit-ext-${idx}`} className="grid grid-cols-12 gap-2 items-center">
+                            <input
+                              type="text"
+                              value={it.label}
+                              onChange={(e) =>
+                                setEditExtraItems((prev) =>
+                                  prev.map((row, rIdx) => (rIdx === idx ? { ...row, label: e.target.value } : row))
+                                )
+                              }
+                              placeholder="Extra વિગત લખો (દા.ત. Shoes / Clothes)"
+                              className="col-span-7 px-3 py-2 rounded-xl border border-purple-300 bg-white text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-purple-400"
+                            />
+                            <div className="col-span-4 relative">
+                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={it.amount}
+                                onChange={(e) =>
+                                  setEditExtraItems((prev) =>
+                                    prev.map((row, rIdx) => (rIdx === idx ? { ...row, amount: e.target.value } : row))
+                                  )
+                                }
+                                placeholder="Amount"
+                                className="w-full pl-6 pr-2 py-2 rounded-xl border border-purple-300 bg-white text-xs font-black text-slate-900 outline-none focus:ring-2 focus:ring-purple-400"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editExtraItems.length <= 1) {
+                                  setEditExtraItems([{ label: "", amount: "" }]);
+                                  setEditExtraEnabled(false);
+                                } else {
+                                  setEditExtraItems((prev) => prev.filter((_, rIdx) => rIdx !== idx));
+                                }
+                              }}
+                              title="આ આઈટમ દૂર કરો"
+                              className="col-span-1 p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center cursor-pointer"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="sm:col-span-3">
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
                       ખાસ નોંધ / શેરો (Admin Notes - વૈકલ્પિક)
@@ -6073,40 +6185,90 @@ function BookingsManagementContent() {
                         />
                       </div>
 
-                      {/* Extra Option (e.g., Shoes / Clothes on Rent) */}
+                      {/* Extra Option (e.g., Shoes / Clothes on Rent) with + / - items */}
                       <div className="sm:col-span-2 p-3.5 rounded-2xl border border-purple-200 bg-purple-50/50 space-y-2.5">
-                        <label className="inline-flex items-center gap-2 text-xs font-black text-purple-950 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={suppExtraEnabled}
-                            onChange={(e) => setSuppExtraEnabled(e.target.checked)}
-                            className="w-4 h-4 rounded text-purple-600 cursor-pointer"
-                          />
-                          <span>⚡ Extra (દા.ત. શૂઝ કે કપડાં ભાડું / Extra Items)</span>
-                        </label>
-                        {suppExtraEnabled && (
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <label className="inline-flex items-center gap-2 text-xs font-black text-purple-950 cursor-pointer">
                             <input
-                              type="text"
-                              value={suppExtraLabel}
-                              onChange={(e) => setSuppExtraLabel(e.target.value)}
-                              placeholder="Extra વિગત લખો (દા.ત. Shoes / Clothes on Rent)"
-                              className="sm:col-span-2 px-3 py-2 rounded-xl border border-purple-300 bg-white text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-purple-500"
+                              type="checkbox"
+                              checked={suppExtraEnabled}
+                              onChange={(e) => setSuppExtraEnabled(e.target.checked)}
+                              className="w-4 h-4 rounded text-purple-600 cursor-pointer"
                             />
-                            <div className="relative">
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                                ₹
-                              </span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="any"
-                                value={suppExtraAmount}
-                                onChange={(e) => setSuppExtraAmount(e.target.value)}
-                                placeholder="Amount (રકમ)"
-                                className="w-full pl-7 pr-3 py-2 rounded-xl border border-purple-300 bg-white text-xs font-black text-slate-900 outline-none focus:ring-2 focus:ring-purple-500"
-                              />
-                            </div>
+                            <span>⚡ Extra (દા.ત. શૂઝ કે કપડાં ભાડું / Extra Items)</span>
+                          </label>
+                          {suppExtraEnabled && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSuppExtraItems((prev) => [...prev, { label: "", amount: "" }])
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold shadow-2xs cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>આઈટમ ઉમેરો</span>
+                            </button>
+                          )}
+                        </div>
+                        {suppExtraEnabled && (
+                          <div className="space-y-2">
+                            {suppExtraItems.map((it, idx) => (
+                              <div key={`supp-ext-inp-${idx}`} className="grid grid-cols-12 gap-2 items-center">
+                                <input
+                                  type="text"
+                                  value={it.label}
+                                  onChange={(e) =>
+                                    setSuppExtraItems((prev) =>
+                                      prev.map((row, rIdx) => (rIdx === idx ? { ...row, label: e.target.value } : row))
+                                    )
+                                  }
+                                  placeholder="Extra વિગત લખો (દા.ત. Shoes / Clothes on Rent)"
+                                  className="col-span-7 px-3 py-2 rounded-xl border border-purple-300 bg-white text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-purple-500"
+                                />
+                                <div className="col-span-4 relative">
+                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                                    ₹
+                                  </span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    value={it.amount}
+                                    onChange={(e) =>
+                                      setSuppExtraItems((prev) =>
+                                        prev.map((row, rIdx) => (rIdx === idx ? { ...row, amount: e.target.value } : row))
+                                      )
+                                    }
+                                    placeholder="Amount"
+                                    className="w-full pl-7 pr-2 py-2 rounded-xl border border-purple-300 bg-white text-xs font-black text-slate-900 outline-none focus:ring-2 focus:ring-purple-500"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (suppExtraItems.length <= 1) {
+                                      setSuppExtraItems([{ label: "", amount: "" }]);
+                                      setSuppExtraEnabled(false);
+                                    } else {
+                                      setSuppExtraItems((prev) => prev.filter((_, rIdx) => rIdx !== idx));
+                                    }
+                                  }}
+                                  title="આ આઈટમ દૂર કરો (-)"
+                                  className="col-span-1 p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center cursor-pointer"
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                            {(() => {
+                              const extraSum = suppExtraItems.reduce((s, r) => s + Math.max(0, Number(r.amount || 0)), 0);
+                              if (extraSum <= 0) return null;
+                              return (
+                                <div className="text-right text-[11px] font-black text-purple-900">
+                                  કુલ Extra રકમ: ₹{extraSum.toLocaleString("en-IN")}
+                                </div>
+                              );
+                            })()}
                           </div>
                         )}
                       </div>

@@ -19,6 +19,7 @@ import {
   parseDecorationCharge,
   setDecorationChargeInNotes,
   parseExtraCharge,
+  setExtraChargeItemsInNotes,
 } from "@/lib/slotUtils";
 import {
   getNextAvailableBookingNumbers,
@@ -1203,6 +1204,23 @@ export async function PUT(req: NextRequest) {
           where: { id: primaryId },
           data: {
             notes: setDecorationChargeInNotes(primBooking.notes, body.decorationCharge),
+          },
+        });
+        cachedResultBookings = null;
+      }
+    }
+
+    // Apply per-booking extraChargeItems ONLY to primaryId (never duplicated onto sibling bookings)
+    if (body.extraChargeItems !== undefined && primaryId) {
+      const primBooking = await prisma.booking.findUnique({
+        where: { id: primaryId },
+        select: { id: true, notes: true },
+      });
+      if (primBooking) {
+        await prisma.booking.update({
+          where: { id: primaryId },
+          data: {
+            notes: setExtraChargeItemsInNotes(primBooking.notes, body.extraChargeItems),
           },
         });
         cachedResultBookings = null;
