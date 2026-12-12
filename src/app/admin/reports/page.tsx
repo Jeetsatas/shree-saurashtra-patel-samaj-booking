@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import { getAdminCachedData, swrAdminFetcher } from "@/lib/admin-client-cache";
 import { TRUSTEE_MASTER_LIST } from "@/lib/trusteeUtils";
+import { parseDecorationCharge } from "@/lib/slotUtils";
 import {
   toGujaratiDigits,
   transliterateEnglishToGujarati,
@@ -267,6 +268,7 @@ function AuditReportsContent() {
     let discountedPartiesCount = 0;
     let totalDiscountGiven = 0;
     let grossRent = 0;
+    let decorationIncome = 0;
     let netBookingIncome = 0;
     let depositIncomeAdded = 0;
     let totalEffectiveIncome = 0;
@@ -293,6 +295,7 @@ function AuditReportsContent() {
       }
 
       grossRent += Number(g.total || 0);
+      decorationIncome += Number(g.decorationAmount || 0);
       netBookingIncome += Number(g.totalWithDiscount ?? Math.max(0, Number(g.total || 0) - disc));
       depositIncomeAdded += Number(g.depositIncomeRecognized || 0);
       totalEffectiveIncome += Number(g.incomeAmount ?? g.effectiveIncome ?? g.totalWithDiscount ?? 0);
@@ -329,7 +332,7 @@ function AuditReportsContent() {
         facMap[fid] = { id: fid, name: fname, bookingsCount: 0, revenue: 0 };
       }
       facMap[fid].bookingsCount += 1;
-      facMap[fid].revenue += Number(b.netAmount ?? b.totalAmount ?? 0);
+      facMap[fid].revenue += Number(b.netAmount ?? b.totalAmount ?? 0) + (parseDecorationCharge(b.notes)?.amount || 0);
     }
     const facTotalRev = Object.values(facMap).reduce((s, f) => s + f.revenue, 0);
     const facilityList = Object.values(facMap)
@@ -348,6 +351,7 @@ function AuditReportsContent() {
       discountedPartiesCount,
       totalDiscountGiven,
       grossRent,
+      decorationIncome,
       netBookingIncome,
       depositIncomeAdded,
       totalEffectiveIncome,
@@ -2491,6 +2495,14 @@ function AuditReportsContent() {
                         </td>
                         <td className="p-2.5 text-right font-mono font-bold text-emerald-700">
                           - ₹{agmSummary.totalDiscountGiven.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-semibold text-pink-900">
+                          વત્તા: ડેકોરેશન ચાર્જ આવક (Decoration Income)
+                        </td>
+                        <td className="p-2.5 text-right font-mono font-bold text-pink-800">
+                          + ₹{agmSummary.decorationIncome.toLocaleString("en-IN")}
                         </td>
                       </tr>
                       <tr className="bg-slate-50">
