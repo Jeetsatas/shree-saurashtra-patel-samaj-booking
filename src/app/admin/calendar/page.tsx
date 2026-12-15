@@ -38,6 +38,7 @@ import {
   parseDateComponents,
   getFacilityCapacityText,
   getFacilityCapacityTextGu,
+  getBookingDisplayFacilityName,
 } from "@/lib/slotUtils";
 
 export default function AdminCalendarPage() {
@@ -209,12 +210,16 @@ export default function AdminCalendarPage() {
   const [miniCalFacility, setMiniCalFacility] = useState<any | null>(null);
   const [miniCalMonthDate, setMiniCalMonthDate] = useState<Date>(() => new Date());
 
+  const isCustomFacilityBooking = (b: any) =>
+    /\[Custom Facility:\s*[^\]]+\]/i.test(String(b?.notes || ""));
+
   const isFacilityAvailableOnDate = (fac: any, dateObj: Date) => {
     if (!fac || !dateObj) return false;
     const targetStr = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}-${String(dateObj.getDate()).padStart(2, "0")}`;
     const targetGroup = fac.resourceGroup || fac.code;
     const hasActiveBooking = bookings.some((b) => {
       if (b.status === "CANCELLED") return false;
+      if (isCustomFacilityBooking(b)) return false;
       const matchesFac = b.facilityId === fac.id;
       const matchesGroup = targetGroup && (b.resourceGroup === targetGroup || b.facility?.resourceGroup === targetGroup);
       if (!matchesFac && !matchesGroup) return false;
@@ -311,6 +316,7 @@ export default function AdminCalendarPage() {
 
     return bookings.filter((b) => {
       if (selectedFacilityId !== "ALL") {
+        if (isCustomFacilityBooking(b)) return false;
         const selectedFac = facilities.find((f) => f.id === selectedFacilityId);
         const targetGroup = selectedFac?.resourceGroup || selectedFac?.code;
         const matchesFac = b.facilityId === selectedFacilityId;
@@ -348,6 +354,7 @@ export default function AdminCalendarPage() {
     return facilities.map((fac) => {
       const targetGroup = fac.resourceGroup || fac.code;
       const facBookings = bookings.filter((b) => {
+        if (isCustomFacilityBooking(b)) return false;
         const matchesFac = b.facilityId === fac.id;
         const matchesGroup = targetGroup && (b.resourceGroup === targetGroup || b.facility?.resourceGroup === targetGroup);
         if (!matchesFac && !matchesGroup) return false;
@@ -1438,6 +1445,72 @@ export default function AdminCalendarPage() {
                   );
                 })
               )}
+
+              {(() => {
+                const customDayBookings = sortBookingsFromMorningToNight(
+                  selectedDayBookings.filter((b) => isCustomFacilityBooking(b) && b.status !== "CANCELLED")
+                );
+                if (customDayBookings.length === 0) return null;
+                return (
+                  <div className="rounded-2xl border-2 border-amber-300 bg-amber-50/60 p-3.5 sm:p-4 space-y-2.5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs sm:text-sm font-black text-amber-950">
+                          ⚡ કસ્ટમ સુવિધા / સપ્લીમેન્ટરી બુકિંગ્સ
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-950">
+                          {customDayBookings.length} બુકિંગ
+                        </span>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      {customDayBookings.map((b: any) => (
+                        <div
+                          key={`custom-day-${b.id}`}
+                          className="bg-white rounded-xl p-3 border border-amber-200 space-y-2 shadow-2xs"
+                        >
+                          <div className="flex items-center justify-between flex-wrap gap-1.5">
+                            <span className="text-xs font-black text-amber-950 bg-amber-100 px-2.5 py-0.5 rounded border border-amber-300">
+                              {getBookingDisplayFacilityName(b)}
+                            </span>
+                            <span className="text-[11px] font-mono font-black text-rose-900 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                              {b.bookingNumber}
+                            </span>
+                          </div>
+                          <div>
+                            <div className="text-sm font-black text-slate-900">{b.customerName}</div>
+                            <div className="text-xs font-bold text-amber-900 mt-0.5">
+                              {b.slot} • ₹{Number(b.totalAmount || 0).toLocaleString("en-IN")}
+                            </div>
+                            {b.customerPhone && b.customerPhone !== "0000000000" && (
+                              <div className="text-[11px] text-slate-600 font-mono mt-0.5">
+                                📞 {b.customerPhone}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 pt-1">
+                            <Link
+                              href={`/admin/bookings/${b.id}/receipt`}
+                              target="_blank"
+                              className="py-1.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px]"
+                            >
+                              રસીદ
+                            </Link>
+                            {isSuper && (
+                              <Link
+                                href={`/admin/bookings?edit=${b.id}`}
+                                className="py-1.5 px-3 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[11px]"
+                              >
+                                સુધારો
+                              </Link>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -1847,7 +1920,9 @@ export default function AdminCalendarPage() {
           <div className="space-y-3">
             {facilities.map((fac) => {
               const facBookings = sortBookingsFromMorningToNight(
-                getBookingsForDate(currentDate).filter((b) => b.facilityId === fac.id)
+                getBookingsForDate(currentDate).filter(
+                  (b) => !isCustomFacilityBooking(b) && b.facilityId === fac.id
+                )
               );
               const isOccupied = facBookings.length > 0;
 
