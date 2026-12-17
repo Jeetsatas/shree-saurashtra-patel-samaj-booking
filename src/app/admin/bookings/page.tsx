@@ -719,8 +719,8 @@ function BookingsManagementContent() {
     const refreshWhileVisible = () => {
       if (document.visibilityState === "visible") {
         const now = Date.now();
-        // Smart Focus Revalidation: throttle to at most once every 10 seconds on tab focus
-        if (now - lastRefreshTime > 10000) {
+        // Smart Focus Revalidation: throttle to at most once every 30 seconds to prevent UI lag
+        if (now - lastRefreshTime > 30000) {
           lastRefreshTime = now;
           refreshBookings();
         }
@@ -729,8 +729,8 @@ function BookingsManagementContent() {
     const refreshFacilitiesWhileVisible = () => {
       if (document.visibilityState === "visible") refreshFacilities();
     };
-    // Relax idle background polling: bookings every 45s, static facilities every 2 mins
-    const timer = window.setInterval(refreshWhileVisible, 45000);
+    // Relax idle background polling: bookings every 60s, static facilities every 2 mins
+    const timer = window.setInterval(refreshWhileVisible, 60000);
     const facilitiesTimer = window.setInterval(refreshFacilitiesWhileVisible, 120000);
     const handleBookingChanged = () => {
       refreshBookings();
@@ -2049,10 +2049,13 @@ function BookingsManagementContent() {
       setDetailBooking((prev: any) => (prev ? { ...prev, status: newStatus } : null));
     }
 
+    const editController = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const editTimeoutId = editController ? setTimeout(() => editController.abort(), 25000) : null;
     try {
       const res = await fetch("/api/bookings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        signal: editController ? editController.signal : undefined,
         body: JSON.stringify({ id, status: newStatus }),
       });
       if (!res.ok) {
@@ -2372,10 +2375,13 @@ function BookingsManagementContent() {
     }
     const finalEditServicesAmount = isEligibleForCleaning && primaryPerEntry ? primaryPerEntry.servicesAmount : 0;
 
+    const editController = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const editTimeoutId = editController ? setTimeout(() => editController.abort(), 25000) : null;
     try {
       const res = await fetch("/api/bookings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        signal: editController ? editController.signal : undefined,
         body: JSON.stringify({
           id: editingBooking.id,
           ids: idsToUpdate,
@@ -2415,6 +2421,7 @@ function BookingsManagementContent() {
           groundHallOption: editFormData.groundHallOption,
         }),
       });
+      if (editTimeoutId) clearTimeout(editTimeoutId);
 
       const data = await res.json();
       if (!res.ok) {
@@ -2613,10 +2620,13 @@ function BookingsManagementContent() {
 
     setCancellingBooking(true);
     setCancelError("");
+    const editController = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const editTimeoutId = editController ? setTimeout(() => editController.abort(), 25000) : null;
     try {
       const res = await fetch("/api/bookings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        signal: editController ? editController.signal : undefined,
         body: JSON.stringify({
           id: cancelTarget.ids[0],
           ids: cancelTarget.ids,

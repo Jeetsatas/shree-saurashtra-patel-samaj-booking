@@ -29,12 +29,25 @@ function hydrateFromSession() {
   }
 }
 
+function isLightweightSessionKey(key: string): boolean {
+  return (
+    key.includes("/api/auth/me") ||
+    key.includes("/api/facilities") ||
+    key.includes("/api/discounts") ||
+    key.includes("/api/services") ||
+    key.includes("/api/settings")
+  );
+}
+
 function persistToSession() {
   if (typeof window === "undefined") return;
   try {
     const obj: Record<string, CacheEntry<unknown>> = {};
     adminClientCache.forEach((v, k) => {
-      obj[k] = v;
+      // Only persist small static/auth entries; skip large bookings/reports payloads to prevent main-thread JSON.stringify freezes
+      if (isLightweightSessionKey(k)) {
+        obj[k] = v;
+      }
     });
     window.sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(obj));
   } catch {
@@ -78,7 +91,7 @@ export function clearAdminClientCache(): void {
 }
 
 export function swrAdminFetcher<T = any>(url: string): Promise<T> {
-  return fetchAdminJson<T>(url, { forceRefresh: true });
+  return fetchAdminJson<T>(url, { ttlMs: 3000 });
 }
 
 /**
@@ -126,8 +139,14 @@ export async function fetchAdminJson<T>(
     const maxAttempts = options?.retries ?? 2;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 25000) : null;
       try {
-        const response = await fetch(url, { cache: "no-store" });
+        const response = await fetch(url, {
+          cache: "no-store",
+          signal: controller ? controller.signal : undefined,
+        });
+        if (timeoutId) clearTimeout(timeoutId);
         const contentType = response.headers.get("content-type") || "";
 
         let data: any = null;
@@ -153,6 +172,7 @@ export async function fetchAdminJson<T>(
         setAdminCachedData(url, data);
         return data as T;
       } catch (err: any) {
+        if (timeoutId) clearTimeout(timeoutId);
         lastError = err;
         if (attempt < maxAttempts) {
           // Wait briefly before retry to ride out transient cold-start or connection blip

@@ -31,6 +31,20 @@ import {
   checkTrusteeRefLimit,
 } from "@/lib/trusteeUtils";
 
+async function runInBatches<T, R>(
+  items: T[],
+  batchSize: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = [];
+  for (let i = 0; i < items.length; i += batchSize) {
+    const chunk = items.slice(i, i + batchSize);
+    const chunkRes = await Promise.all(chunk.map(fn));
+    results.push(...chunkRes);
+  }
+  return results;
+}
+
 async function validateTrusteeRefQuota(
   notesStr: string | null | undefined,
   eventDateInput: string | Date,
@@ -1070,14 +1084,14 @@ export async function PUT(req: NextRequest) {
         updateData.paymentRefNo = lastEntry.refNo;
       }
 
-      // High-performance parallel updates across all bookings linked to this party
-      const parallelUpdated = await Promise.all(
-        targetBookings.map((tb) => {
-          const updatedNotes = updateBookingNotesWithTags(tb.notes, {
-            jamaEntries,
-            ...(depositRecord !== undefined ? { depositRecord } : {}),
-          });
-          return prisma.booking.update({
+      // Batched updates across party bookings (max 4 concurrent to avoid Neon pool exhaustion)
+      const parallelUpdated = await runInBatches(targetBookings, 4, (tb) => {
+        const updatedNotes = updateBookingNotesWithTags(tb.notes, {
+          jamaEntries,
+          ...(depositRecord !== undefined ? { depositRecord } : {}),
+        });
+        return withDbRetry(() =>
+          prisma.booking.update({
             where: { id: tb.id },
             data: {
               notes: updatedNotes,
@@ -1087,9 +1101,9 @@ export async function PUT(req: NextRequest) {
               lastUpdatedByName: user.name,
             },
             include: { facility: true },
-          });
-        })
-      );
+          })
+        );
+      });
 
       cachedResultBookings = parallelUpdated;
       delete updateData.notes;
@@ -1159,8 +1173,8 @@ export async function PUT(req: NextRequest) {
         where: { id: { in: targetIds } },
         select: { id: true, notes: true },
       });
-      await Promise.all(
-        refBookings.map((rb) =>
+      await runInBatches(refBookings, 4, (rb) =>
+        withDbRetry(() =>
           prisma.booking.update({
             where: { id: rb.id },
             data: {
@@ -1178,8 +1192,8 @@ export async function PUT(req: NextRequest) {
         where: { id: { in: targetIds } },
         select: { id: true, notes: true },
       });
-      await Promise.all(
-        cancelBookings.map((cb) =>
+      await runInBatches(cancelBookings, 4, (cb) =>
+        withDbRetry(() =>
           prisma.booking.update({
             where: { id: cb.id },
             data: {
@@ -1249,8 +1263,7 @@ export async function PUT(req: NextRequest) {
       );
       const existingMap = new Map(existingServBookings.map((b) => [b.id, b]));
 
-      await Promise.all(
-        perBookingServices.map(async (entry: any) => {
+      await runInBatches(perBookingServices, 4, async (entry: any) => {
           const ex = existingMap.get(entry.id);
           if (!ex) return;
 
@@ -1286,8 +1299,7 @@ export async function PUT(req: NextRequest) {
               },
             })
           );
-        })
-      );
+      });
       cachedResultBookings = null;
     }
 

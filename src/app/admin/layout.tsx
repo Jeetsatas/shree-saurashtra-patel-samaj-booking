@@ -63,9 +63,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     const checkAuth = async () => {
       try {
-        const res = await fetch("/api/auth/me");
-        if (!res.ok) {
+        let res = await fetch("/api/auth/me", { cache: "no-store" });
+        // Retry once on transient 5xx / cold-start errors instead of logging the trustee out
+        if (res.status >= 500) {
+          await new Promise((r) => setTimeout(r, 600));
+          res = await fetch("/api/auth/me", { cache: "no-store" });
+        }
+        if (res.status === 401) {
+          clearAdminClientCache();
           router.replace("/admin/login");
+          return;
+        }
+        if (!res.ok) {
+          // Transient server error while session cookie may still be valid; keep cached user if present
+          if (!getAdminCachedData<any>("/api/auth/me")?.user) {
+            router.replace("/admin/login");
+          }
           return;
         }
         const data = await res.json();
@@ -87,7 +100,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           return;
         }
       } catch (err) {
-        router.replace("/admin/login");
+        // Network blip / offline: only redirect to login if we have no cached session at all
+        if (!getAdminCachedData<any>("/api/auth/me")?.user) {
+          router.replace("/admin/login");
+        }
       } finally {
         setLoading(false);
       }
