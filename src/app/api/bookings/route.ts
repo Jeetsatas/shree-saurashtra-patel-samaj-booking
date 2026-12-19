@@ -1224,11 +1224,16 @@ export async function PUT(req: NextRequest) {
           }
         }
 
+        const nextNotes = setTrusteeRefInNotes(rb.notes, body.trusteeMeta);
+        if (nextNotes === (rb.notes || "") && Object.keys(discountUpdate).length === 0) {
+          return Promise.resolve(rb);
+        }
+
         return withDbRetry(() =>
           prisma.booking.update({
             where: { id: rb.id },
             data: {
-              notes: setTrusteeRefInNotes(rb.notes, body.trusteeMeta),
+              notes: nextNotes,
               ...discountUpdate,
             },
           })

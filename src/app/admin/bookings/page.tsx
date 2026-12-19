@@ -455,6 +455,7 @@ function BookingsManagementContent() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState("");
   const [editSuccess, setEditSuccess] = useState("");
+  const [saveToastMsg, setSaveToastMsg] = useState<string>("");
 
   // Export State
   const [exporting, setExporting] = useState(false);
@@ -2503,24 +2504,30 @@ function BookingsManagementContent() {
       }
 
       clearAdminClientCache();
-      refreshBookings();
       notifyBookingsUpdated();
       setSelectedBookingIds([]);
 
-      setEditSuccess(
+      const successText =
         idsToUpdate.length > 1
-          ? `✓ આ અરજદારના તમામ ${idsToUpdate.length} બુકિંગ્સમાં વિગતો સફળતાપૂર્વક ઓવરરાઈટ થઈ ગઈ છે!`
-          : "✓ બુકિંગ અને પાર્ટીની વિગતો સફળતાપૂર્વક સુધારાઈ ગઈ છે!"
-      );
+          ? `✓ તમામ ${idsToUpdate.length} બુકિંગ્સમાં ફેરફારો સફળતાપૂર્વક સેવ થઈ ગયા છે!`
+          : "✓ બુકિંગ અને પાર્ટીની વિગતો સફળતાપૂર્વક સેવ થઈ ગઈ છે!";
+      setEditSuccess(successText);
+      setSaveToastMsg(successText);
+      setTimeout(() => setSaveToastMsg(""), 4000);
 
       setTimeout(() => {
         setEditingBooking(null);
         setEditSuccess("");
-      }, 750);
+      }, 350);
     } catch (err: any) {
       console.error("Booking edit error:", err);
-      setEditError(err.message || "Failed to save booking edits");
+      if (err?.name === "AbortError") {
+        setEditError("સર્વર રિસ્પોન્સમાં વિલંબ થયો (Timeout). કૃપા કરીને ફરી Save પર ક્લિક કરો.");
+      } else {
+        setEditError(err.message || "Failed to save booking edits");
+      }
     } finally {
+      if (editTimeoutId) clearTimeout(editTimeoutId);
       setSavingEdit(false);
     }
   };
@@ -3062,6 +3069,13 @@ function BookingsManagementContent() {
 
   return (
     <div className="space-y-6">
+      {/* Global Saved Successfully Floating Toast */}
+      {saveToastMsg && (
+        <div className="fixed top-4 right-4 z-[100] max-w-sm px-4 py-3 rounded-2xl bg-emerald-600 text-white shadow-2xl border border-emerald-400 flex items-center gap-2.5 text-xs font-black animate-in fade-in slide-in-from-top-2">
+          <CheckCircle className="w-4 h-4 shrink-0 text-emerald-100" />
+          <span>{saveToastMsg}</span>
+        </div>
+      )}
       {/* Header */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -5922,6 +5936,19 @@ function BookingsManagementContent() {
                   </div>
                 </div>
               </div>
+
+              {/* Footer inline error/success feedback (always visible near Save button) */}
+              {(editError || editSuccess) && (
+                <div
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border ${
+                    editError
+                      ? "bg-rose-50 text-rose-800 border-rose-200"
+                      : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  }`}
+                >
+                  {editError || editSuccess}
+                </div>
+              )}
 
               {/* Modal Footer Actions */}
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
