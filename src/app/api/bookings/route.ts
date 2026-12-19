@@ -29,6 +29,7 @@ import {
   parseTrusteeRefFromNotes,
   setTrusteeRefInNotes,
   checkTrusteeRefLimit,
+  classifyDiscountCategory,
 } from "@/lib/trusteeUtils";
 
 async function runInBatches<T, R>(
@@ -1167,22 +1168,72 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    // Explicitly apply trusteeMeta across ALL targetIds if provided (bulletproof for old bookings)
+    // Explicitly apply trusteeMeta (and its matching active DiscountRule if not yet applied) across ALL targetIds
     if (body.trusteeMeta !== undefined && targetIds.length > 0) {
       const refBookings = await prisma.booking.findMany({
         where: { id: { in: targetIds } },
-        select: { id: true, notes: true },
+        select: {
+          id: true,
+          notes: true,
+          facilityAmount: true,
+          servicesAmount: true,
+          discountCode: true,
+          discountPercent: true,
+          discountAmount: true,
+          discountOverridden: true,
+        },
       });
-      await runInBatches(refBookings, 4, (rb) =>
-        withDbRetry(() =>
+      let matchedRule: { code: string; percentage: number } | null = null;
+      if (body.trusteeMeta && body.trusteeMeta.discountType) {
+        const activeRules = await prisma.discountRule.findMany({
+          where: { isActive: true },
+          select: { code: true, name: true, percentage: true },
+        });
+        matchedRule =
+          activeRules.find(
+            (r) => classifyDiscountCategory(r.code, r.name) === body.trusteeMeta.discountType
+          ) || null;
+      }
+      await runInBatches(refBookings, 4, (rb) => {
+        const shouldApplyDiscount =
+          Boolean(matchedRule) &&
+          !rb.discountOverridden &&
+          (Number(rb.discountPercent || 0) === 0 ||
+            classifyDiscountCategory(rb.discountCode, null) !== body.trusteeMeta?.discountType);
+
+        let discountUpdate: Record<string, any> = {};
+        if (shouldApplyDiscount && matchedRule) {
+          const fAmt =
+            rb.id === primaryId && primarySpecificData.facilityAmount !== undefined
+              ? Number(primarySpecificData.facilityAmount)
+              : Number(rb.facilityAmount || 0);
+          const sAmt = Number(rb.servicesAmount || 0);
+          const newDiscAmt = Math.round((fAmt * matchedRule.percentage) / 100);
+          const newTotal = Math.max(0, fAmt + sAmt - newDiscAmt);
+          discountUpdate = {
+            discountCode: matchedRule.code,
+            discountPercent: matchedRule.percentage,
+            discountAmount: newDiscAmt,
+            totalAmount: newTotal,
+          };
+          if (rb.id === primaryId) {
+            primarySpecificData.discountCode = matchedRule.code;
+            primarySpecificData.discountPercent = matchedRule.percentage;
+            primarySpecificData.discountAmount = newDiscAmt;
+            primarySpecificData.totalAmount = newTotal;
+          }
+        }
+
+        return withDbRetry(() =>
           prisma.booking.update({
             where: { id: rb.id },
             data: {
               notes: setTrusteeRefInNotes(rb.notes, body.trusteeMeta),
+              ...discountUpdate,
             },
           })
-        )
-      );
+        );
+      });
       cachedResultBookings = null;
     }
 
