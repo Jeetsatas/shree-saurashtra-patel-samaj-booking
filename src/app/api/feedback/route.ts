@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requireSuperAdmin } from "@/lib/auth";
 import { sendFeedbackEmailNotification } from "@/lib/feedbackNotifier";
 
 export const dynamic = "force-dynamic";
@@ -39,9 +39,9 @@ export interface FeedbackItem {
  */
 export async function GET(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized. Private admin access only." }, { status: 401 });
+    const auth = await requireSuperAdmin();
+    if (!auth.authorized) {
+      return auth.response;
     }
 
     const { searchParams } = new URL(req.url);
@@ -112,10 +112,11 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized. Private admin access only." }, { status: 401 });
+    const auth = await requireSuperAdmin();
+    if (!auth.authorized) {
+      return auth.response;
     }
+    const user = auth.user;
 
     const body = await req.json();
     const { title, description, category, priority, deviceInfo } = body;
@@ -198,9 +199,9 @@ export async function POST(req: NextRequest) {
  */
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireSuperAdmin();
+    if (!auth.authorized) {
+      return auth.response;
     }
 
     const body = await req.json();

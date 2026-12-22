@@ -214,8 +214,16 @@ export async function GET(req: NextRequest) {
       })
     );
 
+    const isSuperAdmin = user.role === "SUPER_ADMIN";
     const adminBookings = bookings.map((b) => ({
       ...b,
+      ...(!isSuperAdmin
+        ? {
+            customerEmail: null,
+            customerAddress: null,
+            customerAadhar: null,
+          }
+        : {}),
       facilityName: b.facility?.name || "",
       facilityCode: b.facility?.code || "",
       resourceGroup: b.facility?.resourceGroup || "",
