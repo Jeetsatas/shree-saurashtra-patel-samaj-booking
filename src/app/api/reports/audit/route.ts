@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, withDbRetry } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { requireSuperAdmin } from "@/lib/auth";
 import {
   groupBookingsByParty,
   parseJamaEntries,
@@ -14,12 +14,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json(
-        { error: "Unauthorized. Private system restricted to administrators." },
-        { status: 401 }
-      );
+    const auth = await requireSuperAdmin();
+    if (!auth.authorized) {
+      return auth.response;
     }
 
     const { searchParams } = new URL(req.url);

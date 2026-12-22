@@ -102,6 +102,7 @@ export async function GET(req: NextRequest) {
     const endDateParam = searchParams.get("endDate");
     const limit = searchParams.get("limit");
     const offset = searchParams.get("offset");
+    const view = searchParams.get("view");
 
     const user = await getCurrentUser();
     if (!user) {
@@ -142,6 +143,56 @@ export async function GET(req: NextRequest) {
 
     const take = limit ? Math.min(Math.max(1, parseInt(limit, 10)), 500) : undefined;
     const skip = offset ? Math.max(0, parseInt(offset, 10)) : undefined;
+
+    if (view === "calendar") {
+      const calendarRows = await withDbRetry(() =>
+        prisma.booking.findMany({
+          where,
+          take,
+          skip,
+          orderBy: { startDate: "asc" },
+          select: {
+            id: true,
+            bookingNumber: true,
+            facilityId: true,
+            customerName: true,
+            customerPhone: true,
+            eventType: true,
+            startDate: true,
+            endDate: true,
+            slot: true,
+            status: true,
+            facilityAmount: true,
+            discountAmount: true,
+            servicesAmount: true,
+            totalAmount: true,
+            depositAmount: true,
+            paymentStatus: true,
+            facility: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+                type: true,
+                resourceGroup: true,
+              },
+            },
+          },
+        })
+      );
+
+      const calendarBookings = calendarRows.map((b) => ({
+        ...b,
+        facilityName: b.facility?.name || "",
+        facilityCode: b.facility?.code || "",
+        resourceGroup: b.facility?.resourceGroup || "",
+      }));
+
+      return NextResponse.json(
+        { bookings: calendarBookings, isAdmin: true, role: user.role, view: "calendar" },
+        { headers: { "Cache-Control": "private, no-store, max-age=0" } }
+      );
+    }
 
     const bookings = await withDbRetry(() =>
       prisma.booking.findMany({

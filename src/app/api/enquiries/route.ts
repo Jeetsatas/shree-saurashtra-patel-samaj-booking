@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requireSuperAdmin } from "@/lib/auth";
 
 // Public enquiry submission is disabled in private admin system
 export async function POST(req: NextRequest) {
@@ -37,9 +37,9 @@ export async function GET(req: NextRequest) {
 // Admin: Update enquiry status (CONTACTED, CONVERTED, CLOSED)
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireSuperAdmin();
+    if (!auth.authorized) {
+      return auth.response;
     }
 
     const body = await req.json();
