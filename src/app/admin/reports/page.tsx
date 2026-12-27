@@ -49,6 +49,7 @@ function AuditReportsContent() {
   const [arrangerFromDate, setArrangerFromDate] = useState<string>("");
   const [arrangerToDate, setArrangerToDate] = useState<string>("");
   const [arrangerPrintLang, setArrangerPrintLang] = useState<"EN" | "GU">("EN");
+  const [arrangerFontSize, setArrangerFontSize] = useState<"SM" | "MD" | "LG" | "XL">("MD");
   const [agmPeriodMode, setAgmPeriodMode] = useState<"ALL" | "FY" | "CUSTOM">("FY");
   const [agmFyStartYear, setAgmFyStartYear] = useState<number>(() => {
     const now = new Date();
@@ -2049,6 +2050,32 @@ function AuditReportsContent() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {/* Font Size Selector for Arranger Print */}
+                <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-300 text-xs font-bold gap-1">
+                  <span className="px-2 text-[11px] font-extrabold text-slate-600">ફોન્ટ:</span>
+                  {(
+                    [
+                      { id: "SM", label: "નાનું" },
+                      { id: "MD", label: "મધ્યમ" },
+                      { id: "LG", label: "મોટું" },
+                      { id: "XL", label: "ખૂબ મોટું" },
+                    ] as const
+                  ).map((sz) => (
+                    <button
+                      key={sz.id}
+                      type="button"
+                      onClick={() => setArrangerFontSize(sz.id)}
+                      className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
+                        arrangerFontSize === sz.id
+                          ? "bg-blue-700 text-white shadow-2xs"
+                          : "text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {sz.label}
+                    </button>
+                  ))}
+                </div>
+
                 {/* English (Default) vs Gujarati Print Tab Toggle */}
                 <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-300 text-xs font-bold gap-1">
                   <button
@@ -2110,9 +2137,18 @@ function AuditReportsContent() {
             </div>
 
             {/* Clean Arranger Table: Date, Name, Mobile, Facility, Prasang */}
+            {(() => {
+              const fontMap = {
+                SM: { table: "text-[11px]", head: "text-[10.5px]", sub: "text-[10px]", chip: "text-[10.5px]", slot: "text-[10px]" },
+                MD: { table: "text-[13px]", head: "text-[12px]", sub: "text-[11.5px]", chip: "text-[12.5px]", slot: "text-[11.5px]" },
+                LG: { table: "text-[15px]", head: "text-[13.5px]", sub: "text-[13px]", chip: "text-[14px]", slot: "text-[12.5px]" },
+                XL: { table: "text-[17px]", head: "text-[15px]", sub: "text-[14px]", chip: "text-[15.5px]", slot: "text-[14px]" },
+              } as const;
+              const pf = fontMap[arrangerFontSize];
+              return (
             <div className="overflow-x-auto print:overflow-visible border border-slate-400 rounded-xl print:rounded-none">
-              <table className="w-full text-sm print:text-[13px] text-left border-collapse">
-                <thead className="bg-slate-100 border-b-2 border-slate-400 text-xs print:text-[12px] font-black text-slate-900">
+              <table className={`w-full ${pf.table} text-left border-collapse`}>
+                <thead className={`bg-slate-100 border-b-2 border-slate-400 ${pf.head} font-black text-slate-900`}>
                   <tr>
                     <th className="p-2.5 border-r border-slate-300 text-center w-10">
                       {arrangerPrintLang === "GU" ? "ક્રમ" : "#"}
@@ -2240,7 +2276,7 @@ function AuditReportsContent() {
                           </td>
                           <td className="p-2.5 border-r border-slate-300 whitespace-nowrap">
                             <div className="font-mono font-black text-slate-900">{displayDate}</div>
-                            <div className="text-xs print:text-[12px] font-bold text-slate-600">{displayDay}</div>
+                            <div className={`${pf.sub} font-bold text-slate-600`}>{displayDay}</div>
                           </td>
                           <td className="p-2.5 border-r border-slate-300 font-black text-slate-900">
                             {displayName}
@@ -2267,11 +2303,11 @@ function AuditReportsContent() {
                                 return (
                                   <div
                                     key={fIdx}
-                                    className="px-2 py-1 rounded bg-slate-100 border border-slate-300 text-[13px] print:text-[12.5px] leading-snug font-bold text-slate-900"
+                                    className={`px-2 py-1 rounded bg-slate-100 border border-slate-300 ${pf.chip} leading-snug font-bold text-slate-900`}
                                   >
                                     <span>{facText}</span>
                                     {slotText && (
-                                      <span className="ml-1 text-xs print:text-[11.5px] font-semibold text-slate-700">
+                                      <span className={`ml-1 ${pf.slot} font-semibold text-slate-700`}>
                                         ({slotText})
                                       </span>
                                     )}
@@ -2290,6 +2326,8 @@ function AuditReportsContent() {
                 </tbody>
               </table>
             </div>
+              );
+            })()}
           </div>
         )}
 
