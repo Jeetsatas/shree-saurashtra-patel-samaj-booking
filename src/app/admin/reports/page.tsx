@@ -2093,26 +2093,26 @@ function AuditReportsContent() {
             {/* Printable Header */}
             <div className="flex items-center justify-between border-b-2 border-slate-300 pb-2">
               <div>
-                <h3 className="text-sm font-black text-slate-900">
+                <h3 className="text-base print:text-[15px] font-black text-slate-900">
                   {arrangerPrintLang === "GU"
                     ? "તારીખ વાઇઝ બુકિંગ વ્યવસ્થાપક યાદી"
                     : "તારીખ વાઇઝ બુકિંગ વ્યવસ્થાપક યાદી (Date-Wise Arranger Schedule)"}
                 </h3>
-                <p className="text-[11px] text-slate-600 font-semibold">
+                <p className="text-xs print:text-[12px] text-slate-600 font-semibold">
                   {arrangerFromDate || arrangerToDate
                     ? `સમયગાળો: ${arrangerFromDate ? new Date(arrangerFromDate + "T00:00:00").toLocaleDateString("en-GB") : "શરૂઆતથી"} થી ${arrangerToDate ? new Date(arrangerToDate + "T00:00:00").toLocaleDateString("en-GB") : "આગળ સુધી"}`
                     : "તમામ તારીખો મુજબ ક્રમબદ્ધ યાદી"}
                 </p>
               </div>
-              <div className="text-xs font-bold text-slate-700 font-mono">
+              <div className="text-sm print:text-[13px] font-bold text-slate-700 font-mono">
                 કુલ એન્ટ્રી: {arrangerScheduleRows.length}
               </div>
             </div>
 
             {/* Clean Arranger Table: Date, Name, Mobile, Facility, Prasang */}
             <div className="overflow-x-auto print:overflow-visible border border-slate-400 rounded-xl print:rounded-none">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-slate-100 border-b-2 border-slate-400 text-[11px] font-black text-slate-900">
+              <table className="w-full text-sm print:text-[13px] text-left border-collapse">
+                <thead className="bg-slate-100 border-b-2 border-slate-400 text-xs print:text-[12px] font-black text-slate-900">
                   <tr>
                     <th className="p-2.5 border-r border-slate-300 text-center w-10">
                       {arrangerPrintLang === "GU" ? "ક્રમ" : "#"}
@@ -2240,7 +2240,7 @@ function AuditReportsContent() {
                           </td>
                           <td className="p-2.5 border-r border-slate-300 whitespace-nowrap">
                             <div className="font-mono font-black text-slate-900">{displayDate}</div>
-                            <div className="text-[11px] font-bold text-slate-600">{displayDay}</div>
+                            <div className="text-xs print:text-[12px] font-bold text-slate-600">{displayDay}</div>
                           </td>
                           <td className="p-2.5 border-r border-slate-300 font-black text-slate-900">
                             {displayName}
@@ -2267,11 +2267,11 @@ function AuditReportsContent() {
                                 return (
                                   <div
                                     key={fIdx}
-                                    className="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-[11px] font-bold text-slate-900"
+                                    className="px-2 py-1 rounded bg-slate-100 border border-slate-300 text-[13px] print:text-[12.5px] leading-snug font-bold text-slate-900"
                                   >
                                     <span>{facText}</span>
                                     {slotText && (
-                                      <span className="ml-1 text-[10px] font-normal text-slate-600">
+                                      <span className="ml-1 text-xs print:text-[11.5px] font-semibold text-slate-700">
                                         ({slotText})
                                       </span>
                                     )}
