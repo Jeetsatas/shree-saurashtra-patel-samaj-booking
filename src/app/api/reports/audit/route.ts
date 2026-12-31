@@ -82,6 +82,7 @@ export async function GET(req: NextRequest) {
     let totalReceivedJama = 0;
     let totalAdvanceJama = 0;
     let totalDepositJama = 0;
+    let totalDecorationJama = 0;
     let totalCancellationIncome = 0;
     let pendingBalance = 0;
     let paidCount = 0;
@@ -91,8 +92,9 @@ export async function GET(req: NextRequest) {
     for (const g of partyGroups) {
       grossRent += g.total;
       totalDiscounts += g.discountAmount;
-      netRevenue += g.totalWithDiscount;
-      totalIncome += (g.effectiveIncome ?? g.totalWithDiscount);
+      const extraDecoFromJama = Math.max(0, (g.decorationJamaTotal || 0) - (g.decorationAmount || 0));
+      netRevenue += g.totalWithDiscount + extraDecoFromJama;
+      totalIncome += (g.effectiveIncome ?? g.totalWithDiscount) + extraDecoFromJama;
       if (g.depositStatus === "REFUNDED" || g.depositStatus === "REVERSED_REFUND") {
         totalDepositsRefunded += (g.depositRefundedAmount || g.deposit);
       } else if (g.depositStatus === "PARTIAL_DEDUCT_REFUND") {
@@ -109,6 +111,7 @@ export async function GET(req: NextRequest) {
       totalReceivedJama += g.totalJama;
       totalAdvanceJama += (g.advanceJamaTotal ?? g.totalJama);
       totalDepositJama += (g.depositJamaTotal ?? 0);
+      totalDecorationJama += (g.decorationJamaTotal ?? 0);
       pendingBalance += g.netRemaining;
 
       if (g.paymentStatus === "PAID") paidCount++;
@@ -484,6 +487,7 @@ export async function GET(req: NextRequest) {
         totalReceivedJama,
         totalAdvanceJama,
         totalDepositJama,
+        totalDecorationJama,
         totalCancellationIncome,
         pendingBalance,
         paidCount,

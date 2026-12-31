@@ -439,10 +439,16 @@ function BookingReceiptContent() {
                                   className={`text-[10px] font-black px-2 py-0.5 rounded border ${
                                     entry.category === "DEPOSIT"
                                       ? "bg-amber-50 text-amber-900 border-amber-300"
-                                      : "bg-blue-50 text-blue-900 border-blue-200"
+                                      : entry.category === "DECORATION"
+                                        ? "bg-pink-50 text-pink-900 border-pink-300"
+                                        : "bg-blue-50 text-blue-900 border-blue-200"
                                   }`}
                                 >
-                                  {entry.category === "DEPOSIT" ? "🛡️ ડિપોઝિટ (Deposit)" : "💰 એડવાન્સ (Advance)"}
+                                  {entry.category === "DEPOSIT"
+                                    ? "🛡️ ડિપોઝિટ (Deposit)"
+                                    : entry.category === "DECORATION"
+                                      ? "🎀 ડેકોરેશન ચાર્જ (Decoration)"
+                                      : "💰 એડવાન્સ (Advance)"}
                                 </span>
                                 <span>{entry.method || "Cash at Office"}</span>
                                 {entry.refNo ? (
@@ -464,7 +470,7 @@ function BookingReceiptContent() {
                   )}
                 </tbody>
                 <tfoot className="bg-emerald-100/70 font-black border-t-2 border-slate-500">
-                  {(partyGroup?.depositJamaTotal || 0) > 0 && (
+                  {((partyGroup?.depositJamaTotal || 0) > 0 || (partyGroup?.decorationJamaTotal || 0) > 0) && (
                     <>
                       <tr className="bg-blue-50/70 border-b border-slate-300 text-[11px]">
                         <td colSpan={3} className="p-2 text-right text-blue-950 border-r border-slate-400">
@@ -474,14 +480,26 @@ function BookingReceiptContent() {
                           ₹{(partyGroup?.advanceJamaTotal ?? 0).toLocaleString("en-IN")}
                         </td>
                       </tr>
-                      <tr className="bg-amber-50/80 border-b border-slate-400 text-[11px]">
-                        <td colSpan={3} className="p-2 text-right text-amber-950 border-r border-slate-400">
-                          🛡️ કુલ ડિપોઝિટ જમા (Total Deposit Paid):
-                        </td>
-                        <td className="p-2 font-mono font-black text-right text-amber-900 tabular-nums whitespace-nowrap">
-                          ₹{(partyGroup?.depositJamaTotal || 0).toLocaleString("en-IN")}
-                        </td>
-                      </tr>
+                      {(partyGroup?.depositJamaTotal || 0) > 0 && (
+                        <tr className="bg-amber-50/80 border-b border-slate-300 text-[11px]">
+                          <td colSpan={3} className="p-2 text-right text-amber-950 border-r border-slate-400">
+                            🛡️ કુલ ડિપોઝિટ જમા (Total Deposit Paid):
+                          </td>
+                          <td className="p-2 font-mono font-black text-right text-amber-900 tabular-nums whitespace-nowrap">
+                            ₹{(partyGroup?.depositJamaTotal || 0).toLocaleString("en-IN")}
+                          </td>
+                        </tr>
+                      )}
+                      {(partyGroup?.decorationJamaTotal || 0) > 0 && (
+                        <tr className="bg-pink-50/80 border-b border-slate-400 text-[11px]">
+                          <td colSpan={3} className="p-2 text-right text-pink-950 border-r border-slate-400">
+                            🎀 કુલ ડેકોરેશન જમા (Total Decoration Paid):
+                          </td>
+                          <td className="p-2 font-mono font-black text-right text-pink-900 tabular-nums whitespace-nowrap">
+                            ₹{(partyGroup?.decorationJamaTotal || 0).toLocaleString("en-IN")}
+                          </td>
+                        </tr>
+                      )}
                     </>
                   )}
                   <tr>

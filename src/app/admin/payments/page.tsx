@@ -176,7 +176,7 @@ function AdminPaymentStatusContent() {
   // JAMA MODAL (Party-wise Jama Entry Ledger)
   const [selectedPartyForJama, setSelectedPartyForJama] = useState<PartyBookingGroup | null>(null);
   const [jamaAmountInput, setJamaAmountInput] = useState<string>("");
-  const [jamaCategoryInput, setJamaCategoryInput] = useState<"ADVANCE" | "DEPOSIT">("ADVANCE");
+  const [jamaCategoryInput, setJamaCategoryInput] = useState<"ADVANCE" | "DEPOSIT" | "DECORATION">("ADVANCE");
   const [jamaDateInput, setJamaDateInput] = useState<string>(() => {
     const today = new Date();
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -544,7 +544,13 @@ function AdminPaymentStatusContent() {
     if (entryToEdit) {
       setEditingJamaEntryId(entryToEdit.id);
       setJamaAmountInput(String(entryToEdit.amount));
-      setJamaCategoryInput(entryToEdit.category === "DEPOSIT" ? "DEPOSIT" : "ADVANCE");
+      setJamaCategoryInput(
+        entryToEdit.category === "DEPOSIT"
+          ? "DEPOSIT"
+          : entryToEdit.category === "DECORATION"
+            ? "DECORATION"
+            : "ADVANCE"
+      );
       setJamaDateInput(entryToEdit.date || todayStr);
       setJamaMethodInput(entryToEdit.method || "CASH_AT_OFFICE");
       setJamaRefNoInput(entryToEdit.refNo || "");
@@ -565,7 +571,13 @@ function AdminPaymentStatusContent() {
   const handleStartEditJamaEntry = (ent: JamaEntry) => {
     setEditingJamaEntryId(ent.id);
     setJamaAmountInput(String(ent.amount));
-    setJamaCategoryInput(ent.category === "DEPOSIT" ? "DEPOSIT" : "ADVANCE");
+    setJamaCategoryInput(
+      ent.category === "DEPOSIT"
+        ? "DEPOSIT"
+        : ent.category === "DECORATION"
+          ? "DECORATION"
+          : "ADVANCE"
+    );
     setJamaDateInput(ent.date || "");
     setJamaMethodInput(ent.method || "CASH_AT_OFFICE");
     setJamaRefNoInput(ent.refNo || "");
@@ -2077,10 +2089,16 @@ function AdminPaymentStatusContent() {
                                               className={`font-bold px-2 py-0.5 rounded border text-[10px] ${
                                                 ent.category === "DEPOSIT"
                                                   ? "bg-amber-50 text-amber-800 border-amber-300"
-                                                  : "bg-blue-50 text-blue-800 border-blue-200"
+                                                  : ent.category === "DECORATION"
+                                                    ? "bg-pink-50 text-pink-800 border-pink-300"
+                                                    : "bg-blue-50 text-blue-800 border-blue-200"
                                               }`}
                                             >
-                                              {ent.category === "DEPOSIT" ? "🛡️ ડિપોઝિટ (Deposit)" : "💰 એડવાન્સ (Advance)"}
+                                              {ent.category === "DEPOSIT"
+                                                ? "🛡️ ડિપોઝિટ (Deposit)"
+                                                : ent.category === "DECORATION"
+                                                  ? "🎀 ડેકોરેશન ચાર્જ (Decoration)"
+                                                  : "💰 એડવાન્સ (Advance)"}
                                             </span>
                                             <span className="font-bold text-slate-800">
                                               📅 {ent.date}
@@ -2737,7 +2755,7 @@ function AdminPaymentStatusContent() {
                   <label className="text-[11px] font-bold text-slate-700 block mb-1.5">
                     જમાનો પ્રકાર (Jama Type) *
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() => setJamaCategoryInput("ADVANCE")}
@@ -2759,6 +2777,17 @@ function AdminPaymentStatusContent() {
                       }`}
                     >
                       🛡️ ડિપોઝિટ જમા (Deposit)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setJamaCategoryInput("DECORATION")}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                        jamaCategoryInput === "DECORATION"
+                          ? "bg-pink-600 text-white border-pink-600 shadow-xs"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-pink-50"
+                      }`}
+                    >
+                      🎀 ડેકોરેશન ચાર્જ (Decoration)
                     </button>
                   </div>
                 </div>
@@ -2908,10 +2937,16 @@ function AdminPaymentStatusContent() {
                               className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
                                 ent.category === "DEPOSIT"
                                   ? "bg-amber-50 text-amber-800 border-amber-300"
-                                  : "bg-blue-50 text-blue-800 border-blue-200"
+                                  : ent.category === "DECORATION"
+                                    ? "bg-pink-50 text-pink-800 border-pink-300"
+                                    : "bg-blue-50 text-blue-800 border-blue-200"
                               }`}
                             >
-                              {ent.category === "DEPOSIT" ? "🛡️ ડિપોઝિટ" : "💰 એડવાન્સ"}
+                              {ent.category === "DEPOSIT"
+                                ? "🛡️ ડિપોઝિટ"
+                                : ent.category === "DECORATION"
+                                  ? "🎀 ડેકોરેશન"
+                                  : "💰 એડવાન્સ"}
                             </span>
                             <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-700 font-mono">
                               {ent.date}

@@ -412,7 +412,7 @@ export interface JamaEntry {
   id: string;
   amount: number;
   date: string; // YYYY-MM-DD
-  category?: "ADVANCE" | "DEPOSIT"; // Advance/Rent payment vs Deposit payment
+  category?: "ADVANCE" | "DEPOSIT" | "DECORATION"; // Advance/Rent payment vs Deposit payment vs Decoration Charge
   method?: string; // CASH_AT_OFFICE | UPI_BANK_TRANSFER | CHEQUE | ONLINE
   refNo?: string;
   notes?: string;
@@ -1218,6 +1218,7 @@ export interface PartyBookingGroup {
   totalJama: number;
   advanceJamaTotal: number;
   depositJamaTotal: number;
+  decorationJamaTotal: number;
   netRemaining: number;
   paymentStatus: "PAID" | "PARTIAL" | "PENDING";
   latestJamaDate?: string;
@@ -1324,6 +1325,7 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
         totalJama: 0,
         advanceJamaTotal: 0,
         depositJamaTotal: 0,
+        decorationJamaTotal: 0,
         netRemaining: 0,
         paymentStatus: "PENDING",
       };
@@ -1526,14 +1528,18 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
     g.jamaEntries = jamaList;
 
     const advanceJama = jamaList
-      .filter((ent) => ent.category !== "DEPOSIT")
+      .filter((ent) => ent.category !== "DEPOSIT" && ent.category !== "DECORATION")
       .reduce((acc, ent) => acc + (Number(ent.amount) || 0), 0);
     const depositJama = jamaList
       .filter((ent) => ent.category === "DEPOSIT")
       .reduce((acc, ent) => acc + (Number(ent.amount) || 0), 0);
-    const totalJama = advanceJama + depositJama;
+    const decorationJama = jamaList
+      .filter((ent) => ent.category === "DECORATION")
+      .reduce((acc, ent) => acc + (Number(ent.amount) || 0), 0);
+    const totalJama = advanceJama + depositJama + decorationJama;
     g.advanceJamaTotal = advanceJama;
     g.depositJamaTotal = depositJama;
+    g.decorationJamaTotal = decorationJama;
     g.totalJama = totalJama;
 
     // Net Remaining = Net - Total Jama

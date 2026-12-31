@@ -296,12 +296,14 @@ function AuditReportsContent() {
         totalDiscountGiven += disc;
       }
 
+      const partyDeco = Math.max(Number(g.decorationAmount || 0), Number(g.decorationJamaTotal || 0));
+      const extraDecoFromJama = Math.max(0, Number(g.decorationJamaTotal || 0) - Number(g.decorationAmount || 0));
       grossRent += Number(g.total || 0);
-      decorationIncome += Number(g.decorationAmount || 0);
+      decorationIncome += partyDeco;
       extraIncome += Number(g.extraAmount || 0);
-      netBookingIncome += Number(g.totalWithDiscount ?? Math.max(0, Number(g.total || 0) - disc));
+      netBookingIncome += Number(g.totalWithDiscount ?? Math.max(0, Number(g.total || 0) - disc)) + extraDecoFromJama;
       depositIncomeAdded += Number(g.depositIncomeRecognized || 0);
-      totalEffectiveIncome += Number(g.incomeAmount ?? g.effectiveIncome ?? g.totalWithDiscount ?? 0);
+      totalEffectiveIncome += Number(g.incomeAmount ?? g.effectiveIncome ?? g.totalWithDiscount ?? 0) + extraDecoFromJama;
       totalJama += Number(g.totalJama || 0);
       totalPending += Number(g.netRemaining || 0);
 
@@ -802,7 +804,7 @@ function AuditReportsContent() {
             ₹{(data?.summary?.totalReceivedJama || 0).toLocaleString("en-IN")}
           </div>
           <div className="text-[10px] text-emerald-700 mt-1 font-medium">
-            એડવાન્સ: ₹{(data?.summary?.totalAdvanceJama ?? data?.summary?.totalReceivedJama ?? 0).toLocaleString("en-IN")} • ડિપોઝિટ: ₹{(data?.summary?.totalDepositJama || 0).toLocaleString("en-IN")}
+            એડવાન્સ: ₹{(data?.summary?.totalAdvanceJama ?? data?.summary?.totalReceivedJama ?? 0).toLocaleString("en-IN")} • ડિપોઝિટ: ₹{(data?.summary?.totalDepositJama || 0).toLocaleString("en-IN")}{(data?.summary?.totalDecorationJama || 0) > 0 ? ` • ડેકોરેશન: ₹${Number(data.summary.totalDecorationJama).toLocaleString("en-IN")}` : ""}
           </div>
         </div>
 
