@@ -654,23 +654,33 @@ export function updateBookingNotesWithTags(
   // Extract or update plain notes & ground floor hall option tag
   if (updates.plainNotes !== undefined) {
     const gfMatch = base.match(/\[Ground Floor Hall: (?:AC|Non-AC)\]/);
+    const hasSuppDeco = /<!--SUPP_DECORATION:true-->/.test(base);
     base = updates.plainNotes
       .replace(/<!--JAMA_ENTRIES:[\s\S]*?-->/g, "")
       .replace(/<!--DEPOSIT_RECORD:[\s\S]*?-->/g, "")
       .replace(/<!--DECORATION_CHARGE:[\s\S]*?-->/g, "")
       .replace(/<!--EXTRA_CHARGE:[\s\S]*?-->/g, "")
+      .replace(/<!--SUPP_DECORATION:true-->/g, "")
       .trim();
     if (gfMatch && !base.includes(gfMatch[0])) {
       base = `${base}\n${gfMatch[0]}`.trim();
     }
+    if (hasSuppDeco) {
+      base = `${base}\n<!--SUPP_DECORATION:true-->`.trim();
+    }
   } else {
     // Keep current plain notes by stripping tag metadata
+    const hasSuppDeco = /<!--SUPP_DECORATION:true-->/.test(base);
     base = base
       .replace(/<!--JAMA_ENTRIES:[\s\S]*?-->/g, "")
       .replace(/<!--DEPOSIT_RECORD:[\s\S]*?-->/g, "")
       .replace(/<!--DECORATION_CHARGE:[\s\S]*?-->/g, "")
       .replace(/<!--EXTRA_CHARGE:[\s\S]*?-->/g, "")
+      .replace(/<!--SUPP_DECORATION:true-->/g, "")
       .trim();
+    if (hasSuppDeco) {
+      base = `${base}\n<!--SUPP_DECORATION:true-->`.trim();
+    }
   }
 
   // Handle Jama entries
@@ -715,6 +725,10 @@ export function updateBookingNotesWithTags(
   return base;
 }
 
+export function isSupplementaryDecorationBooking(booking?: { notes?: string | null } | null): boolean {
+  return String(booking?.notes || "").includes("<!--SUPP_DECORATION:true-->");
+}
+
 export function getCleanNotesWithoutTags(notesText?: string | null): string {
   if (!notesText) return "";
   return notesText
@@ -724,6 +738,7 @@ export function getCleanNotesWithoutTags(notesText?: string | null): string {
     .replace(/<!--EXTRA_CHARGE:[\s\S]*?-->/g, "")
     .replace(/<!--TRUSTEE_REF:[\s\S]*?-->/g, "")
     .replace(/<!--CANCELLATION_RECORD:[\s\S]*?-->/g, "")
+    .replace(/<!--SUPP_DECORATION:true-->/g, "")
     .replace(/\[Ground Floor Hall: (AC|Non-AC)\]/g, "")
     .trim();
 }
@@ -1371,6 +1386,7 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
     for (const b of g.bookings) {
       const bFacAmt = Number(b.facilityAmount ?? b.totalAmount ?? 0);
       const bServAmt = Number(b.servicesAmount ?? 0);
+      const isSuppDeco = isSupplementaryDecorationBooking(b);
       const cleanInfo = getBookingCleaningStatus(b);
       if (cleanInfo.hasCleaning) {
         cleaningDaysCount += 1;
@@ -1379,9 +1395,13 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
           sumWaivedServicesAmount += cleanInfo.originalAmount;
         }
       }
-      sumFacilityRent += bFacAmt;
+      if (!isSuppDeco) {
+        sumFacilityRent += bFacAmt;
+        sumBase += bFacAmt + bServAmt;
+      } else {
+        sumBase += bServAmt;
+      }
       sumServicesAmount += bServAmt;
-      sumBase += bFacAmt + bServAmt;
       sumDiscounts += Number(b.discountAmount ?? 0);
       if (b.facility) facilitiesList.push(b.facility);
 
@@ -1407,10 +1427,25 @@ export function groupBookingsByParty(allBookings: any[]): PartyBookingGroup[] {
       }
     }
 
-    // Per-facility Decoration Charges (stored per booking in notes via <!--DECORATION_CHARGE:...-->)
+    // Per-facility Decoration Charges (stored per booking in notes via <!--DECORATION_CHARGE:...--> or <!--SUPP_DECORATION:true-->)
     const decorationItems: Array<{ bookingId: string; facilityName: string; dateStr: string; label: string; amount: number }> = [];
     let sumDecoration = 0;
     for (const b of g.bookings) {
+      if (isSupplementaryDecorationBooking(b)) {
+        const suppDecoAmt = Number(b.facilityAmount ?? b.totalAmount ?? 0);
+        if (suppDecoAmt > 0) {
+          decorationItems.push({
+            bookingId: b.id,
+            facilityName: "Decoration Charges",
+            dateStr: b.startDate
+              ? new Date(b.startDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+              : "",
+            label: "Decoration Charges",
+            amount: suppDecoAmt,
+          });
+          sumDecoration += suppDecoAmt;
+        }
+      }
       const dec = parseDecorationCharge(b.notes);
       if (dec && dec.amount > 0) {
         decorationItems.push({

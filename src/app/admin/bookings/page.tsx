@@ -1693,6 +1693,8 @@ function BookingsManagementContent() {
       return;
     }
     const isCustomFac = suppFacilityId === "CUSTOM";
+    const isDecoFac = suppFacilityId === "DECORATION_CHARGES";
+    const isVirtualFac = isCustomFac || isDecoFac;
     if (isCustomFac && !suppCustomFacility.trim()) {
       setCreateError("કૃપા કરીને કસ્ટમ સુવિધાનું નામ લખો (Please enter custom facility name).");
       return;
@@ -1705,7 +1707,7 @@ function BookingsManagementContent() {
       setCreateError("કૃપા કરીને માન્ય શરૂઆત અને અંતિમ સમય પસંદ કરો (End time must be after start time).");
       return;
     }
-    if (!isCustomFac && suppConflict) {
+    if (!isVirtualFac && suppConflict) {
       setCreateError(
         `સમય અથવા તારીખ ટકરાવ (Samay / Date Takrav): ${suppSelectedFacility?.name || "આ સુવિધા"} માટે ${suppDate} (${suppConflict.slot}) પહેલેથી બુક થયેલ છે (${suppConflict.customerName}).`
       );
@@ -1716,7 +1718,7 @@ function BookingsManagementContent() {
       return;
     }
 
-    const resolvedFacilityId = isCustomFac ? facilities[0]?.id || "" : suppFacilityId;
+    const resolvedFacilityId = isVirtualFac ? facilities[0]?.id || "" : suppFacilityId;
     if (!resolvedFacilityId) {
       setCreateError("સિસ્ટમમાં કોઈ સુવિધા ઉપલબ્ધ નથી.");
       return;
@@ -1726,7 +1728,11 @@ function BookingsManagementContent() {
     try {
       const amt = Number(suppAmount) || 0;
       const notePrefix = "[સપ્લીમેન્ટરી બુકિંગ / Supplementary]";
-      const customFacTag = isCustomFac ? ` [Custom Facility: ${suppCustomFacility.trim()}]` : "";
+      const customFacTag = isDecoFac
+        ? " [Custom Facility: Decoration Charges] <!--SUPP_DECORATION:true-->"
+        : isCustomFac
+          ? ` [Custom Facility: ${suppCustomFacility.trim()}]`
+          : "";
       const rawSuppNotes = suppNotes.trim()
         ? `${notePrefix}${customFacTag} ${suppNotes.trim()}`
         : `${notePrefix}${customFacTag}`;
@@ -1748,7 +1754,7 @@ function BookingsManagementContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           facilityId: resolvedFacilityId,
-          skipConflictCheck: isCustomFac,
+          skipConflictCheck: isVirtualFac,
           customerName: suppName.trim(),
           customerPhone: suppPhone.trim() || "0000000000",
           eventType: "Supplementary / Temp Booking",
@@ -6127,6 +6133,9 @@ function BookingsManagementContent() {
                               {fac.name}
                             </option>
                           ))}
+                          <option value="DECORATION_CHARGES">
+                            🎀 ડેકોરેશન ચાર્જ (Decoration Charges)
+                          </option>
                           <option value="CUSTOM">
                             ✍️ અન્ય / પોતાની રીતે સુવિધા લખો (Write Custom Facility)
                           </option>
@@ -6312,7 +6321,7 @@ function BookingsManagementContent() {
                     </div>
 
                     {/* Real-time Calendar & Time Conflict Checker */}
-                    {suppFacilityId && suppFacilityId !== "CUSTOM" && suppDate && (
+                    {suppFacilityId && suppFacilityId !== "CUSTOM" && suppFacilityId !== "DECORATION_CHARGES" && suppDate && (
                       <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
                         <div className="flex items-center justify-between flex-wrap gap-2">
                           <span className="text-xs font-black text-slate-800 flex items-center gap-1.5">
